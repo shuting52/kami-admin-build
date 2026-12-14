@@ -513,7 +513,7 @@ _say(_hint(out));
 return;
 }
 final status = <String, Map<String, dynamic>>{};
-for (final row in (out['rows'] as List??? [])) {
+for (final row in (out['rows'] as List? ?? [])) {
 final r = Map<String, dynamic>.from(row as Map);
 if (r['key_hint']!= null) status['${r['key_hint']}'] = r;
 }
@@ -702,7 +702,7 @@ if (st.isEmpty) return '未刷新';
 if (st['disabled'] == 1 || st['disabled'] == true) return '已禁用';
 final sec = (st['remaining_seconds'] as num?)?.toInt();
 if (st['permanent']!= true && sec!= null && sec <= 0) return '已到期';
-if ((st['activated'] as num??? 0) == 0) return '未激活';
+if ((st['activated'] as num? ?? 0) == 0) return '未激活';
 return (st['machine']?? '').toString().isNotEmpty? '已绑定': '已激活';
 }
 
