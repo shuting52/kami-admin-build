@@ -3,6 +3,8 @@ on:
   push:
     paths: ["mobile/**", ".github/workflows/build-apk.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,15 +24,68 @@ jobs:
         run: |
           cp -r lib /tmp/lib-backup
           cp pubspec.yaml /tmp/pubspec-backup.yaml
+          cp android/app/kami.keystore /tmp/kami.keystore
           rm -rf android
           flutter create --platforms=android --project-name kami_admin_mobile --org com.shuting .
           rm -rf lib && cp -r /tmp/lib-backup lib
           cp /tmp/pubspec-backup.yaml pubspec.yaml
+          cp /tmp/kami.keystore android/app/kami.keystore
           sed -i 's/android:label="[^"]*"/android:label="卡密后台"/' android/app/src/main/AndroidManifest.xml
           grep -q INTERNET android/app/src/main/AndroidManifest.xml || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep -q REQUEST_INSTALL_PACKAGES android/app/src/main/AndroidManifest.xml || sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          python3 - << 'PYEOF'
+          import pathlib
+          # 注入固定签名（groovy / kts 两种脚手架都处理），保证覆盖安装签名一致
+          groovy = pathlib.Path("android/app/build.gradle")
+          kts = pathlib.Path("android/app/build.gradle.kts")
+          if kts.exists():
+              t = kts.read_text()
+              t = t.replace('signingConfig = signingConfigs.getByName("debug")',
+                            'signingConfig = signingConfigs.getByName("release")')
+              if 'create("release")' not in t:
+                  t = t.replace("    buildTypes {", '''    signingConfigs {
+              create("release") {
+                  storeFile = file("kami.keystore")
+                  storePassword = "kami2027shuting"
+                  keyAlias = "kami"
+                  keyPassword = "kami2027shuting"
+              }
+          }
+
+          buildTypes {'''.replace("\nbuildTypes", "\n    buildTypes"), 1)
+              kts.write_text(t)
+              print("kts signing injected:", "kami.keystore" in t)
+          elif groovy.exists():
+              t = groovy.read_text()
+              t = t.replace("signingConfig = signingConfigs.debug",
+                            "signingConfig = signingConfigs.release")
+              if "kami.keystore" not in t:
+                  t = t.replace("    buildTypes {", '''    signingConfigs {
+              release {
+                  storeFile = file("kami.keystore")
+                  storePassword = "kami2027shuting"
+                  keyAlias = "kami"
+                  keyPassword = "kami2027shuting"
+              }
+          }
+
+          buildTypes {'''.replace("\nbuildTypes", "\n    buildTypes"), 1)
+              groovy.write_text(t)
+              print("groovy signing injected:", "kami.keystore" in t)
+          else:
+              raise SystemExit("no app build.gradle found")
+          PYEOF
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
           name: kami-admin-apk
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
+      - name: publish release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk kami-admin.apk
+          gh release view kami-mobile-latest >/dev/null 2>&1 || gh release create kami-mobile-latest --title "卡密后台手机版" --notes "软件内更新源（/app-version 指向此处）"
+          gh release upload kami-mobile-latest kami-admin.apk --clobber

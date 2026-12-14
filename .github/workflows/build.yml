@@ -1,5 +1,10 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths: ["admin.py", ".github/workflows/build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -14,3 +19,10 @@ jobs:
         with:
           name: kami-admin
           path: dist/kami-admin.exe
+      - name: publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view kami-desktop-latest >/dev/null 2>&1 || gh release create kami-desktop-latest --title "卡密后台桌面版" --notes "软件内更新源（/admin-version 指向此处）"
+          gh release upload kami-desktop-latest dist/kami-admin.exe --clobber
