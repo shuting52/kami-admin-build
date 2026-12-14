@@ -1,6 +1,6 @@
 import sys, json, os, re, subprocess, urllib.request, urllib.error, time, hashlib, base64, math, random
 from pathlib import Path
-from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPointF, QRectF
+from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPointF, QRectF, QObject, QEvent
 from PySide6.QtGui import (QIcon, QPixmap, QColor, QPainter, QPen, QBrush,
     QLinearGradient, QRadialGradient, QFont, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v3.0（2027 新年皮肤：中国红+鎏金+深酒红自绘背景，红灯笼/梅花/烟花/2027；小肥鱼启动特效；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.1（2027 新年皮肤：中国红+鎏金+深酒红自绘背景，红灯笼/梅花/烟花/2027；小肥鱼启动特效约5秒；标题栏深酒红；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
 # 后台密码只存内存不落盘。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.0"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.1"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1450,7 +1450,7 @@ def _draw_fat_fish(pa, cx, cy, size, wag):
     pa.restore()
 
 class FatFishSplash(QWidget):
-    """小肥鱼启动特效：新年背景上肥鱼游过+吐泡泡+水波纹，约 2.6 秒，点击/按键跳过。"""
+    """小肥鱼启动特效：新年背景上肥鱼慢游+吐泡泡+水波纹，约 5 秒（游 4.2 秒+结尾停顿 0.8 秒），点击/按键跳过。"""
     finished = Signal()
     def __init__(self):
         super().__init__()
@@ -1463,7 +1463,7 @@ class FatFishSplash(QWidget):
         self._timer.timeout.connect(self._tick)
         self._timer.start(16)  # ~60fps，纯 QPainter 不阻塞
     def _tick(self):
-        if time.time() - self._t0 >= 2.6:
+        if time.time() - self._t0 >= 5.0:
             self._finish()
         else:
             self.update()
@@ -1484,33 +1484,64 @@ class FatFishSplash(QWidget):
         w, h = self.width(), self.height()
         t = time.time() - self._t0
         paint_newyear(pa, self.rect(), t)
-        prog = min(1.0, t / 2.6)
+        prog = min(1.0, t / 4.2)  # 游 4.2 秒到画面中央，剩下 0.8 秒停顿展示
         ease = 1 - (1 - prog) ** 2
-        cx = -140 + (w + 280) * ease
-        cy = h * 0.52 + math.sin(t * 3.2) * 26
+        cx = -140 + (w / 2 + 140) * ease
+        cy = h * 0.52 + math.sin(t * 2.2) * 22
         # 水波纹
-        for i in range(3):
-            ph = (t * 0.9 + i / 3) % 1.0
+        for i in range(4):
+            ph = (t * 0.7 + i / 4) % 1.0
             pa.setBrush(Qt.NoBrush)
-            pa.setPen(QPen(QColor(255, 220, 150, int(120 * (1 - ph))), 2))
-            rw = 60 + ph * 190
+            pa.setPen(QPen(QColor(255, 220, 150, int(175 * (1 - ph))), 3))
+            rw = 70 + ph * 240
             pa.drawEllipse(QPointF(cx, cy + 78), rw, rw * 0.22)
         # 泡泡（从鱼嘴冒出上升）
         rng = random.Random(7)
-        for i in range(14):
-            bt = (t * 0.55 + i / 14) % 1.0
-            bx = cx + 92 + math.sin((t + i) * 4) * 8 + rng.uniform(-6, 6)
-            by = cy - 6 - bt * 150
-            pa.setBrush(QBrush(QColor(255, 255, 255, int(90 * (1 - bt)))))
-            pa.setPen(QPen(QColor(255, 240, 210, int(170 * (1 - bt))), 1.4))
-            pa.drawEllipse(QPointF(bx, by), 4 + bt * 9, 4 + bt * 9)
-        _draw_fat_fish(pa, cx, cy, 86, math.sin(t * 9))
+        for i in range(22):
+            bt = (t * 0.4 + i / 22) % 1.0
+            bx = cx + 92 + math.sin((t + i) * 3) * 10 + rng.uniform(-8, 8)
+            by = cy - 6 - bt * 180
+            pa.setBrush(QBrush(QColor(255, 255, 255, int(130 * (1 - bt)))))
+            pa.setPen(QPen(QColor(255, 240, 210, int(220 * (1 - bt))), 2))
+            pa.drawEllipse(QPointF(bx, by), 5 + bt * 13, 5 + bt * 13)
+        _draw_fat_fish(pa, cx, cy, 86, math.sin(t * 6))
         pa.setPen(QColor(255, 233, 196))
         pa.setFont(QFont("Microsoft YaHei", 30, QFont.Bold))
         pa.drawText(QRectF(0, h * 0.68, w, 52), Qt.AlignHCenter, "卡密后台 · 2027")
         pa.setFont(QFont("Microsoft YaHei", 13))
         pa.setPen(QColor(255, 217, 138, 210))
         pa.drawText(QRectF(0, h * 0.68 + 56, w, 30), Qt.AlignHCenter, "小肥鱼来啦，点击跳过")
+
+
+def apply_dark_titlebar(widget):
+    """Windows 标题栏改深酒红+奶油金字（DWM）；非 Windows/旧系统静默降级不报错。"""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        hwnd = int(widget.winId())
+        dwm = ctypes.windll.dwmapi
+        def set_attr(attr, value):
+            v = ctypes.c_int(value)
+            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
+        set_attr(20, 1)          # DWMWA_USE_IMMERSIVE_DARK_MODE（Win10 1809+/Win11）
+        set_attr(19, 1)          # 旧版 Win10 的同一属性编号，设不上无妨
+        # COLORREF 是 0x00BBGGRR：深酒红 RGB(92,14,20)，奶油金 RGB(255,233,196)
+        set_attr(35, 0x00140E5C)  # DWMWA_CAPTION_COLOR 标题栏底色（Win11）
+        set_attr(36, 0x00C4E9FF)  # DWMWA_TEXT_COLOR 标题文字（Win11）
+        set_attr(34, 0x00140E5C)  # DWMWA_BORDER_COLOR 边框（Win11）
+    except Exception:
+        pass
+
+class _TitleBarFilter(QObject):
+    """所有顶层窗口（主窗口/启动特效/弹窗/消息框）一显示就套深酒红标题栏。"""
+    def eventFilter(self, obj, event):
+        try:
+            if event.type() == QEvent.Show and obj.isWindow():
+                apply_dark_titlebar(obj)
+        except Exception:
+            pass
+        return False
 
 def glass_shadow(widget, blur=24, alpha=70):
     eff = QGraphicsDropShadowEffect(widget)
@@ -2062,6 +2093,8 @@ class Admin(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    _tb_filter = _TitleBarFilter(app)
+    app.installEventFilter(_tb_filter)  # 主窗口/弹窗标题栏统一深酒红
     app.setStyleSheet(GLASS_QSS)
     app.setWindowIcon(app_icon())
     w = Admin()
