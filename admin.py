@@ -7,14 +7,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v2.2（2026-12-14：新增检查更新，启动自动查 /admin-version、一键下载替换；v2.1 全选批量+图标+液态玻璃）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v2.3（2026-12-14：表格放大+删编号；v2.2 新增检查更新，启动自动查 /admin-version、一键下载替换；v2.1 全选批量+图标+液态玻璃）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
 # 后台密码只存内存不落盘。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "2.2"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "2.3"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1257,11 +1257,11 @@ QTextEdit { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,25
     border-radius: 14px; padding: 8px; color: #332a57; font-size: 14px; }
 QTableWidget { background: rgba(255,255,255,0.42); alternate-background-color: rgba(255,255,255,0.28);
     border: 1px solid rgba(255,255,255,0.85); border-radius: 14px; color: #332a57;
-    font-size: 13px; gridline-color: rgba(170,155,225,0.35); }
-QTableWidget::item { padding: 4px 6px; }
+    font-size: 14px; gridline-color: rgba(170,155,225,0.35); }
+QTableWidget::item { padding: 8px 8px; }
 QTableWidget::item:selected { background: rgba(255,126,182,0.45); color: #4a1030; }
 QHeaderView::section { background: rgba(255,255,255,0.65); color: #4a3f7d; font-weight: bold;
-    border: none; border-bottom: 1px solid rgba(170,155,225,0.4); padding: 6px; }
+    border: none; border-bottom: 1px solid rgba(170,155,225,0.4); padding: 10px 8px; font-size: 14px; }
 QScrollBar:vertical { background: rgba(255,255,255,0.35); width: 10px; border-radius: 5px; }
 QScrollBar::handle:vertical { background: rgba(255,158,199,0.7); border-radius: 5px; min-height: 30px; }
 QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
@@ -1480,11 +1480,11 @@ class Admin(QMainWindow):
         self.password.setPlaceholderText("填你的后台密码（只存内存，不落盘）")
         r.addWidget(self.password)
         lay.addLayout(r)
-        lay.addWidget(QLabel("① 选时长档位（每张卡只对应一个档位）："))
+        lay.addWidget(QLabel("选时长档位（每张卡只对应一个档位）："))
         self.picker = TierPicker(self)
         lay.addWidget(self.picker)
         r = QHBoxLayout()
-        r.addWidget(QLabel("② 生成数量"))
+        r.addWidget(QLabel("生成数量"))
         self.count = QSpinBox()
         self.count.setRange(1, 1000)
         self.count.setValue(1)
@@ -1494,7 +1494,7 @@ class Admin(QMainWindow):
         self.note.setPlaceholderText("如：张三微信购买")
         r.addWidget(self.note)
         lay.addLayout(r)
-        btn = QPushButton("③ 生成卡密")
+        btn = QPushButton("生成卡密")
         btn.setObjectName("genBtn")
         btn.setMinimumHeight(48)
         glass_shadow(btn)
@@ -1527,7 +1527,10 @@ class Admin(QMainWindow):
         self.table.setAlternatingRowColors(True)
         self.table.itemSelectionChanged.connect(self._sync_sel_info)
         self.table.setHorizontalHeaderLabels(["卡密", "档位", "剩余时间", "状态", "创建时间", "激活时间", "到期时间", "备注"])
-        self.table.setColumnWidth(0, 260)
+        for _i, _w in enumerate([220, 90, 110, 80, 150, 150, 150]):
+            self.table.setColumnWidth(_i, _w)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setDefaultSectionSize(40)
         self.table.itemDoubleClicked.connect(lambda it: self.copy_key())
         lay.addWidget(self.table)
         r = QHBoxLayout()
