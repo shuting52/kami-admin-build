@@ -6,8 +6,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
 
-// 卡密后台手机版 v1.0：功能对齐桌面后台 v3.2
+// 卡密后台手机版 v1.1.0：功能对齐桌面后台 v3.2
 // 2027 新年皮肤（深酒红+中国红+鎏金）+ 小肥鱼启动特效
 // API 对接现有 Worker，请求格式与桌面 admin.py 一致：
 // POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
@@ -17,6 +18,7 @@ const _red = Color(0xFFC81E1E); // 中国红
 const _gold = Color(0xFFD4AF37); // 鎏金
 const _cream = Color(0xFFFFE9C4); // 奶油金
 const _cardBg = Color(0x26FFE9C4);
+const _appVersion = '1.1.0'; // 本机版本，查 /app-version 比对
 
 const tiers = <String, String>{
 'hour': '1小时（激活后1小时到期）',
@@ -465,6 +467,7 @@ File('${Directory.systemTemp.path}/kami_admin_hist.json');
 void initState() {
 super.initState();
 _loadHist();
+WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate(false));
 }
 
 Future<void> _loadHist() async {
@@ -516,6 +519,115 @@ String _hint(Map<String, dynamic> out) =>
 (out['error']?? '操作失败').toString();
 
 void _say(String s) => setState(() => _msg = s);
+
+
+// ---------- 软件内更新：查 /app-version，下载 APK 拉起系统安装器覆盖安装 ----------
+int _verCmp(String a, String b) {
+final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+for (var i = 0; i < 3; i++) {
+final x = i < pa.length ? pa[i] : 0;
+final y = i < pb.length ? pb[i] : 0;
+if (x != y) return x.compareTo(y);
+}
+return 0;
+}
+
+Future<void> _checkUpdate(bool manual) async {
+try {
+final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
+final resp = await http.get(Uri.parse('$base/app-version'))
+.timeout(const Duration(seconds: 10));
+final out = jsonDecode(resp.body);
+if (out is! Map || out['ok'] != true) throw Exception('bad');
+final latest = '${out['version'] ?? ''}';
+final url = '${out['download_url'] ?? ''}';
+final notes = (out['changelog'] is List)
+? (out['changelog'] as List).map((e) => '· $e').join('\n') : '';
+if (!mounted) return;
+if (latest.isEmpty || url.isEmpty || _verCmp(latest, _appVersion) <= 0) {
+if (manual) _say('已是最新版 v$_appVersion');
+return;
+}
+final go = await showDialog<bool>(
+context: context,
+builder: (ctx) => AlertDialog(
+backgroundColor: _wine,
+title: Text('发现新版 v$latest',
+style: const TextStyle(color: _cream)),
+content: Text('当前 v$_appVersion\n$notes',
+style: const TextStyle(color: _cream)),
+actions: [
+TextButton(onPressed: () => Navigator.pop(ctx, false),
+child: const Text('稍后', style: TextStyle(color: _cream))),
+ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
+style: ElevatedButton.styleFrom(backgroundColor: _red),
+child: const Text('立即更新',
+style: TextStyle(color: _cream))),
+],
+),
+);
+if (go == true && mounted) await _downloadAndInstall(url, latest);
+} catch (_) {
+if (manual && mounted) _say('检查更新失败，请检查网络');
+}
+}
+
+Future<void> _downloadAndInstall(String url, String version) async {
+var progress = 0.0;
+var status = '正在下载新版 v$version…';
+void Function(void Function())? setDlg;
+showDialog(
+context: context,
+barrierDismissible: false,
+builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
+setDlg = setState;
+return AlertDialog(
+backgroundColor: _wine,
+title: const Text('软件更新', style: TextStyle(color: _cream)),
+content: Column(mainAxisSize: MainAxisSize.min, children: [
+LinearProgressIndicator(
+value: progress > 0 ? progress : null,
+color: _gold, backgroundColor: _cardBg),
+const SizedBox(height: 12),
+Text(status, style: const TextStyle(color: _cream)),
+]),
+);
+}),
+);
+try {
+final req = http.Request('GET', Uri.parse(url));
+final resp = await http.Client().send(req)
+.timeout(const Duration(seconds: 30));
+if (resp.statusCode != 200) throw Exception('HTTP ${resp.statusCode}');
+final total = resp.contentLength ?? 0;
+final file = File('${Directory.systemTemp.path}/kami-admin-$version.apk');
+final sink = file.openWrite();
+var got = 0;
+await for (final chunk in resp.stream) {
+sink.add(chunk);
+got += chunk.length;
+if (total > 0) {
+progress = got / total;
+status = '正在下载 ${(got / 1048576).toStringAsFixed(1)} / '
+'${(total / 1048576).toStringAsFixed(1)} MB';
+setDlg?.call(() {});
+}
+}
+await sink.close();
+status = '下载完成，正在打开安装器…';
+setDlg?.call(() {});
+final r = await OpenFilex.open(file.path,
+type: 'application/vnd.android.package-archive');
+if (mounted) Navigator.of(context, rootNavigator: true).pop();
+if (r.type != ResultType.done && mounted) {
+_say('安装器打开失败：${r.message}，请到文件管理打开 ${file.path}');
+}
+} catch (e) {
+if (mounted) Navigator.of(context, rootNavigator: true).pop();
+if (mounted) _say('更新下载失败，请检查网络后重试');
+}
+}
 
 Future<void> _refresh() async {
 if (_password.text.isEmpty) {
@@ -771,12 +883,17 @@ width: 30, height: 30,
 errorBuilder: (_, __, ___) => const Icon(Icons.key, color: _gold, size: 30)),
 ),
 const SizedBox(width: 10),
-const Text('卡密后台 v1.0',
+const Text('卡密后台 v$_appVersion',
 style: TextStyle(
 color: _cream,
 fontSize: 18,
 fontWeight: FontWeight.bold)),
 const Spacer(),
+IconButton(
+icon: const Icon(Icons.system_update, color: _cream),
+tooltip: '检查更新',
+onPressed: _busy? null: () => _checkUpdate(true),
+),
 IconButton(
 icon: const Icon(Icons.refresh, color: _cream),
 tooltip: '刷新',

@@ -26,9 +26,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        release {
+            // 固定签名（仓库公开、用户知情）：保证软件内更新覆盖安装签名一致，勿更换
+            storeFile = file("kami.keystore")
+            storePassword = "kami2027shuting"
+            keyAlias = "kami"
+            keyPassword = "kami2027shuting"
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.release
         }
     }
 }
