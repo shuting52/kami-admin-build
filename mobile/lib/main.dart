@@ -31,7 +31,16 @@ const tierShort = <String, String>{
 'quarter': '1季度', 'year': '1年', 'forever': '永久',
 };
 
-void main() => runApp(const KamiApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+  };
+  ErrorWidget.builder = (details) => SimpleFallback(error: '${details.exception}');
+  runZonedGuarded(() => runApp(const KamiApp()), (e, s) {
+    FlutterError.reportError(FlutterErrorDetails(exception: e, stack: s));
+  });
+}
 
 class KamiApp extends StatelessWidget {
 const KamiApp({super.key});
@@ -69,7 +78,7 @@ if (s == AnimationStatus.completed) _go();
 ..forward();
 bool _done = false;
 void _go() {
-if (_done) return;
+if (_done || !mounted) return;
 _done = true;
 Navigator.of(context).pushReplacement(
 MaterialPageRoute(builder: (_) => const AdminPage()));
@@ -120,6 +129,9 @@ final double t; // 0..1
 
 @override
 void paint(Canvas canvas, Size size) {
+try { _paint(canvas, size); } catch (_) {}
+}
+void _paint(Canvas canvas, Size size) {
 final swim = Curves.easeOutCubic.transform(math.min(t / 0.82, 1.0));
 final cx = -70 + (size.width / 2 + 70) * swim;
 final cy = size.height * 0.42 + math.sin(t * math.pi * 6) * 14;
@@ -254,6 +266,11 @@ return CustomPaint(painter: _BgPainter(), size: Size.infinite);
 class _BgPainter extends CustomPainter {
 @override
 void paint(Canvas canvas, Size size) {
+try { _paint(canvas, size); } catch (_) {
+  canvas.drawRect(Offset.zero & size, Paint()..color = _wine);
+}
+}
+void _paint(Canvas canvas, Size size) {
 final rect = Offset.zero & size;
 canvas.drawRect(
 rect,
@@ -452,13 +469,12 @@ _loadHist();
 Future<void> _loadHist() async {
 try {
 final raw = await _histFile.readAsString();
-final list = jsonDecode(raw) as List;
+final decoded = jsonDecode(raw);
+if (decoded is! List || !mounted) return;
 setState(() {
-_rows = list
-.map((e) => CardRow(
-key: e['key']?? '', tier: e['tier']?? '',
-note: e['note']?? ''))
-.toList();
+_rows = decoded.whereType<Map>().map((e) => CardRow(
+key: '${e['key'] ?? ''}', tier: '${e['tier'] ?? ''}',
+note: '${e['note'] ?? ''}')).where((r) => r.key.isNotEmpty).toList();
 });
 } catch (_) {}
 }
@@ -513,8 +529,10 @@ _say(_hint(out));
 return;
 }
 final status = <String, Map<String, dynamic>>{};
-for (final row in (out['rows'] as List? ?? [])) {
-final r = Map<String, dynamic>.from(row as Map);
+final rawRows = out['rows'];
+for (final row in (rawRows is List ? rawRows : const [])) {
+if (row is! Map) continue;
+final r = Map<String, dynamic>.from(row);
 if (r['key_hint']!= null) status['${r['key_hint']}'] = r;
 }
 final known = _rows.map((r) => r.hint).toSet();
@@ -554,7 +572,8 @@ _say(_hint(out));
 _warn('生成失败', _hint(out));
 return;
 }
-final keys = (out['keys'] as List).map((e) => '$e').toList();
+final rawKeys = out['keys'];
+final keys = rawKeys is List ? rawKeys.map((e) => '$e').toList() : <String>[];
 setState(() {
 _lastKeys = keys;
 _rows = [
@@ -684,11 +703,12 @@ await Clipboard.setData(ClipboardData(text: keys.join('\n')));
 _say('已复制${what} ${keys.length} 张卡密，可以直接粘贴发送。');
 }
 
+num? _num(dynamic v) => v is num ? v : num.tryParse('${v ?? ''}');
 String _remaining(CardRow r) {
 final st = r.st;
 if (st.isEmpty) return '-';
 if (st['permanent'] == true) return '永久';
-final sec = (st['remaining_seconds'] as num?)?.toInt();
+final sec = _num(st['remaining_seconds'])?.toInt();
 if (sec == null) return '-';
 if (sec <= 0) return '已到期';
 if (sec < 3600) return '剩${(sec / 60).ceil()}分钟';
@@ -700,16 +720,16 @@ String _status(CardRow r) {
 final st = r.st;
 if (st.isEmpty) return '未刷新';
 if (st['disabled'] == 1 || st['disabled'] == true) return '已禁用';
-final sec = (st['remaining_seconds'] as num?)?.toInt();
+final sec = _num(st['remaining_seconds'])?.toInt();
 if (st['permanent']!= true && sec!= null && sec <= 0) return '已到期';
-if ((st['activated'] as num? ?? 0) == 0) return '未激活';
+if ((_num(st['activated']) ?? 0) == 0) return '未激活';
 return (st['machine']?? '').toString().isNotEmpty? '已绑定': '已激活';
 }
 
 String _expires(CardRow r) {
 final st = r.st;
 if (st['permanent'] == true) return '永久';
-final exp = (st['expires'] as num?)?.toInt();
+final exp = _num(st['expires'])?.toInt();
 if (exp == null || exp == 0) return '-';
 final d = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
 return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -747,7 +767,8 @@ child: Row(children: [
 ClipRRect(
 borderRadius: BorderRadius.circular(6),
 child: Image.asset('assets/app_icon.png',
-width: 30, height: 30),
+width: 30, height: 30,
+errorBuilder: (_, __, ___) => const Icon(Icons.key, color: _gold, size: 30)),
 ),
 const SizedBox(width: 10),
 const Text('卡密后台 v1.0',
@@ -944,4 +965,64 @@ onPressed: _busy? null: fn,
 child: Text(label),
 );
 }
+}
+
+
+// ---------- 兜底简单界面（主界面异常时保证能用） ----------
+class SimpleFallback extends StatefulWidget {
+  const SimpleFallback({super.key, this.error = ''});
+  final String error;
+  @override
+  State<SimpleFallback> createState() => _SimpleFallbackState();
+}
+
+class _SimpleFallbackState extends State<SimpleFallback> {
+  final _server = TextEditingController(text: 'https://license.chengshuting.eu.cc');
+  final _password = TextEditingController();
+  String _msg = '';
+  bool _busy = false;
+  Future<void> _gen() async {
+    setState(() { _busy = true; _msg = '生成中…'; });
+    try {
+      final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
+      final resp = await http.post(Uri.parse('$base/admin/create'),
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': _password.text},
+        body: jsonEncode({'admin_password': _password.text, 'tier': 'month', 'count': 1, 'note': ''}))
+        .timeout(const Duration(seconds: 15));
+      final out = jsonDecode(resp.body);
+      if (out is Map && out['ok'] == true && out['keys'] is List) {
+        final keys = (out['keys'] as List).map((e) => '$e').join('\n');
+        await Clipboard.setData(ClipboardData(text: keys));
+        setState(() => _msg = '已生成并复制：$keys');
+      } else {
+        setState(() => _msg = '失败：${out is Map ? out['error'] : resp.body}');
+      }
+    } catch (e) {
+      setState(() => _msg = '连接失败：$e');
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        backgroundColor: _wine,
+        body: SafeArea(child: Padding(padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('卡密后台（简单版）', style: TextStyle(color: _cream, fontSize: 22, fontWeight: FontWeight.bold)),
+            if (widget.error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _gold, fontSize: 12))),
+            TextField(controller: _server, style: const TextStyle(color: _cream),
+              decoration: const InputDecoration(labelText: '服务器地址', labelStyle: TextStyle(color: _cream))),
+            TextField(controller: _password, obscureText: true, style: const TextStyle(color: _cream),
+              decoration: const InputDecoration(labelText: '后台密码', labelStyle: TextStyle(color: _cream))),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _busy ? null : _gen, child: const Text('生成 1 张月卡并复制')),
+            const SizedBox(height: 12),
+            SelectableText(_msg, style: const TextStyle(color: _cream)),
+          ]))),
+      ),
+    );
+  }
 }
