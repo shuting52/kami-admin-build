@@ -426,8 +426,9 @@ bool shouldRepaint(_BgPainter old) => false;
 
 // ---------- 主界面 ----------
 class CardRow {
-CardRow({required this.key, this.tier = '', this.note = ''});
-String key; // 完整卡密（本地生成记录；服务器列表只回尾号）
+CardRow({required this.key, this.id = '', this.tier = '', this.note = ''});
+String key; // 完整卡密（服务器 list 返回；老卡无明文时为 ****尾号，靠 id 操作）
+String id; // 服务器 id=key_hash
 String tier;
 String note;
 Map<String, dynamic> st = {}; // 服务器状态
@@ -528,28 +529,28 @@ if (out['ok']!= true) {
 _say(_hint(out));
 return;
 }
-final status = <String, Map<String, dynamic>>{};
+final serverRows = <Map<String, dynamic>>[];
 final rawRows = out['rows'];
 for (final row in (rawRows is List ? rawRows : const [])) {
-if (row is! Map) continue;
-final r = Map<String, dynamic>.from(row);
-if (r['key_hint']!= null) status['${r['key_hint']}'] = r;
+if (row is Map) serverRows.add(Map<String, dynamic>.from(row));
 }
-final known = _rows.map((r) => r.hint).toSet();
+final localByHint = {for (final r in _rows) r.hint: r};
+final selectedIds = _rows.where((r) => r.selected).map((r) => r.id.isNotEmpty ? r.id : r.hint).toSet();
 setState(() {
-for (final r in _rows) {
-r.st = status[r.hint]?? {};
-if (r.st['tier']!= null) r.tier = '${r.st['tier']}';
-}
-// 服务器有、本地没完整卡密的（桌面端生成的）：只显示尾号
-for (final e in status.entries) {
-if (!known.contains(e.key)) {
-_rows.add(CardRow(key: '****${e.key}', tier: '${e.value['tier']?? ''}',
-note: '${e.value['note']?? ''}')
-..st = e.value);
-}
-}
-_msg = '状态已刷新 ${DateTime.now().toString().substring(11, 19)}';
+_rows = serverRows.map((r) {
+final hint = '${r['key_hint'] ?? ''}';
+final full = '${r['key'] ?? ''}';
+final local = localByHint[hint];
+final row = CardRow(
+key: full.isNotEmpty ? full : (local != null && !local.key.startsWith('****') ? local.key : '****$hint'),
+id: '${r['id'] ?? ''}',
+tier: '${r['tier'] ?? ''}',
+note: '${r['note'] ?? ''}')
+..st = r;
+row.selected = selectedIds.contains(row.id.isNotEmpty ? row.id : row.hint);
+return row;
+}).toList();
+_msg = '状态已刷新 ${DateTime.now().toString().substring(11, 19)}，共 ${_rows.length} 张';
 });
 }
 
@@ -586,14 +587,13 @@ await _saveHist();
 _refresh();
 }
 
-List<CardRow> get _selected =>
-_rows.where((r) => r.selected &&!r.key.startsWith('****')).toList();
+List<CardRow> get _selected => _rows.where((r) => r.selected).toList();
 
 Future<void> _actMany(String path, Map<String, dynamic> extra, String verb,
 {bool confirm = false}) async {
 final sel = _selected;
 if (sel.isEmpty) {
-_say('先勾选卡密（完整卡密才能操作，****尾号是其他端生成的）');
+_say('先勾选卡密');
 return;
 }
 if (confirm) {
@@ -622,7 +622,7 @@ var okN = 0, fail = 0;
 var lastErr = '';
 for (var i = 0; i < sel.length; i++) {
 _say('$verb中… ${i + 1}/${sel.length}');
-final out = await _call(path, {'key': sel[i].key,...extra});
+final out = await _call(path, {'id': sel[i].id, if (!sel[i].key.startsWith('****')) 'key': sel[i].key,...extra});
 if (out['ok'] == true) {
 okN++;
 if (path == '/admin/delete') _rows.remove(sel[i]);
@@ -891,7 +891,7 @@ style: const TextStyle(color: _cream)),
 ]),
 Wrap(spacing: 8, runSpacing: 8, children: [
 _opBtn('复制选中',
-() => _copy(_selected.map((r) => r.key).toList(), '选中')),
+() => _copy(_selected.where((r) => !r.key.startsWith('****')).map((r) => r.key).toList(), '选中')),
 _opBtn('禁用/启用',
 () => _actMany('/admin/disable', {}, '禁用/启用')),
 _opBtn('续期', _extend),
