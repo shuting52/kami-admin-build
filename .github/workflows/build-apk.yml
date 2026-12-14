@@ -22,6 +22,7 @@ jobs:
         run: |
           cp -r lib /tmp/lib-backup
           cp pubspec.yaml /tmp/pubspec-backup.yaml
+          rm -rf android
           flutter create --platforms=android --project-name kami_admin_mobile --org com.shuting .
           rm -rf lib && cp -r /tmp/lib-backup lib
           cp /tmp/pubspec-backup.yaml pubspec.yaml
