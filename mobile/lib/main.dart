@@ -1,0 +1,947 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+// 卡密后台手机版 v1.0：功能对齐桌面后台 v3.2
+// 2027 新年皮肤（深酒红+中国红+鎏金）+ 小肥鱼启动特效
+// API 对接现有 Worker，请求格式与桌面 admin.py 一致：
+// POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
+
+const _wine = Color(0xFF5C0E14); // 深酒红
+const _red = Color(0xFFC81E1E); // 中国红
+const _gold = Color(0xFFD4AF37); // 鎏金
+const _cream = Color(0xFFFFE9C4); // 奶油金
+const _cardBg = Color(0x26FFE9C4);
+
+const tiers = <String, String>{
+'hour': '1小时（激活后1小时到期）',
+'day': '1天（激活后24小时到期）',
+'month': '1个月（激活后30天到期）',
+'quarter': '1季度（激活后90天到期）',
+'year': '1年（激活后365天到期）',
+'forever': '永久（永不过期）',
+};
+const tierShort = <String, String>{
+'hour': '1小时', 'day': '1天', 'month': '1个月',
+'quarter': '1季度', 'year': '1年', 'forever': '永久',
+};
+
+void main() => runApp(const KamiApp());
+
+class KamiApp extends StatelessWidget {
+const KamiApp({super.key});
+@override
+Widget build(BuildContext context) {
+return MaterialApp(
+title: '卡密后台',
+debugShowCheckedModeBanner: false,
+theme: ThemeData(
+brightness: Brightness.dark,
+scaffoldBackgroundColor: _wine,
+colorScheme: const ColorScheme.dark(
+primary: _gold, secondary: _red, surface: _wine),
+useMaterial3: true,
+),
+home: const SplashPage(),
+);
+}
+}
+
+// ---------- 小肥鱼启动特效 ----------
+class SplashPage extends StatefulWidget {
+const SplashPage({super.key});
+@override
+State<SplashPage> createState() => _SplashPageState();
+}
+
+class _SplashPageState extends State<SplashPage>
+with SingleTickerProviderStateMixin {
+late final AnimationController _c =
+AnimationController(vsync: this, duration: const Duration(seconds: 4))
+..addStatusListener((s) {
+if (s == AnimationStatus.completed) _go();
+})
+..forward();
+bool _done = false;
+void _go() {
+if (_done) return;
+_done = true;
+Navigator.of(context).pushReplacement(
+MaterialPageRoute(builder: (_) => const AdminPage()));
+}
+
+@override
+void dispose() {
+_c.dispose();
+super.dispose();
+}
+
+@override
+Widget build(BuildContext context) {
+return GestureDetector(
+onTap: _go,
+child: Scaffold(
+body: Stack(children: [
+const Positioned.fill(child: NewYearBg()),
+AnimatedBuilder(
+animation: _c,
+builder: (_, __) => CustomPaint(
+size: Size.infinite,
+painter: FatFishPainter(_c.value),
+),
+),
+const Align(
+alignment: Alignment(0, 0.62),
+child: Text('卡密后台 · 2027',
+style: TextStyle(
+color: _cream, fontSize: 26, fontWeight: FontWeight.bold,
+letterSpacing: 4)),
+),
+const Align(
+alignment: Alignment(0, 0.78),
+child: Text('点任意处跳过',
+style: TextStyle(color: Color(0x99FFE9C4), fontSize: 13)),
+),
+]),
+),
+);
+}
+}
+
+/// 圆滚滚金橙小肥鱼：从左游到中央，摆尾、扇鳍、吐泡泡、水波纹
+class FatFishPainter extends CustomPainter {
+FatFishPainter(this.t);
+final double t; // 0..1
+
+@override
+void paint(Canvas canvas, Size size) {
+final swim = Curves.easeOutCubic.transform(math.min(t / 0.82, 1.0));
+final cx = -70 + (size.width / 2 + 70) * swim;
+final cy = size.height * 0.42 + math.sin(t * math.pi * 6) * 14;
+final tailSwing = math.sin(t * math.pi * 2 * 6) * 0.45; // 约 6Hz 摆尾
+final finFlap = math.sin(t * math.pi * 2 * 6 + 1) * 0.5;
+
+// 水波纹
+final ripple = Paint()
+..style = PaintingStyle.stroke
+..strokeWidth = 2.5;
+for (var i = 0; i < 4; i++) {
+final p = (t * 2 + i / 4) % 1.0;
+ripple.color = _gold.withValues(alpha: (1 - p) * 0.55);
+canvas.drawOval(
+Rect.fromCenter(
+center: Offset(cx, cy + 62),
+width: 60 + p * 190,
+height: 14 + p * 34),
+ripple);
+}
+
+// 泡泡（从嘴边升起）
+final bubble = Paint()..style = PaintingStyle.stroke..strokeWidth = 1.6;
+for (var i = 0; i < 22; i++) {
+final p = (t * 1.6 + i / 22) % 1.0;
+final bx = cx + 58 + math.sin(i * 2.7 + t * 9) * 16 + p * 26;
+final by = cy - 6 - p * 210;
+bubble.color = _cream.withValues(alpha: (1 - p) * 0.8);
+canvas.drawCircle(Offset(bx, by), 3 + (i % 4) * 2.2, bubble);
+}
+
+canvas.save();
+canvas.translate(cx, cy);
+
+// 尾巴
+canvas.save();
+canvas.translate(-52, 0);
+canvas.rotate(tailSwing);
+final tail = Path()
+..moveTo(0, 0)
+..quadraticBezierTo(-34, -30, -44, -38)
+..quadraticBezierTo(-30, 0, -44, 38)
+..quadraticBezierTo(-34, 30, 0, 0);
+canvas.drawPath(
+tail, Paint()..color = const Color(0xFFF2994A));
+canvas.restore();
+
+// 背鳍
+canvas.save();
+canvas.translate(-6, -46);
+canvas.rotate(finFlap * 0.35);
+final dorsal = Path()
+..moveTo(-26, 6)
+..quadraticBezierTo(0, -26, 30, 4)
+..quadraticBezierTo(0, -4, -26, 6);
+canvas.drawPath(dorsal, Paint()..color = const Color(0xFFF2994A));
+canvas.restore();
+
+// 圆身体
+final bodyRect = Rect.fromCenter(
+center: Offset.zero, width: 132, height: 104);
+canvas.drawOval(
+bodyRect,
+Paint()
+..shader = const LinearGradient(
+begin: Alignment.topCenter,
+end: Alignment.bottomCenter,
+colors: [Color(0xFFFFC24B), Color(0xFFF2994A), Color(0xFFE86A17)],
+).createShader(bodyRect));
+// 肚皮
+canvas.drawOval(
+Rect.fromCenter(
+center: const Offset(10, 22), width: 88, height: 56),
+Paint()..color = const Color(0xFFFFE3B3));
+// 鳞片弧线
+final scale = Paint()
+..style = PaintingStyle.stroke
+..strokeWidth = 1.6
+..color = const Color(0x55B84A00);
+for (var r = 0; r < 3; r++) {
+for (var c = 0; c < 4; c++) {
+canvas.drawArc(
+Rect.fromCenter(
+center: Offset(-38 + c * 22.0 + (r.isOdd? 11: 0),
+-26 + r * 22.0),
+width: 24,
+height: 24),
+0.15 * math.pi,
+0.7 * math.pi,
+false,
+scale);
+}
+}
+// 胸鳍
+canvas.save();
+canvas.translate(2, 20);
+canvas.rotate(0.5 + finFlap * 0.45);
+canvas.drawOval(
+Rect.fromCenter(center: const Offset(14, 0), width: 40, height: 20),
+Paint()..color = const Color(0xFFF2994A));
+canvas.restore();
+
+// 腮红
+canvas.drawOval(
+Rect.fromCenter(center: const Offset(38, 12), width: 22, height: 13),
+Paint()..color = const Color(0x88FF7B7B));
+// 眼睛（高光）
+canvas.drawCircle(
+const Offset(40, -14), 8.5, Paint()..color = const Color(0xFF331A00));
+canvas.drawCircle(
+const Offset(43, -17), 3, Paint()..color = Colors.white);
+// 嘟嘴
+canvas.drawOval(
+Rect.fromCenter(center: const Offset(64, 4), width: 13, height: 10),
+Paint()..color = const Color(0xFFD94F30));
+canvas.restore();
+}
+
+@override
+bool shouldRepaint(FatFishPainter old) => old.t!= t;
+}
+
+// ---------- 2027 新年背景 ----------
+class NewYearBg extends StatelessWidget {
+const NewYearBg({super.key});
+@override
+Widget build(BuildContext context) {
+return CustomPaint(painter: _BgPainter(), size: Size.infinite);
+}
+}
+
+class _BgPainter extends CustomPainter {
+@override
+void paint(Canvas canvas, Size size) {
+final rect = Offset.zero & size;
+canvas.drawRect(
+rect,
+Paint()
+..shader = const LinearGradient(
+begin: Alignment.topCenter,
+end: Alignment.bottomCenter,
+colors: [_wine, Color(0xFF8E1220), _red],
+).createShader(rect));
+// 暖金光晕
+canvas.drawCircle(
+Offset(size.width * 0.5, size.height * 0.3),
+size.width * 0.55,
+Paint()
+..shader = RadialGradient(colors: [
+_gold.withValues(alpha: 0.20),
+Colors.transparent,
+]).createShader(Rect.fromCircle(
+center: Offset(size.width * 0.5, size.height * 0.3),
+radius: size.width * 0.55)));
+// 灯笼
+for (var i = 0; i < 4; i++) {
+_lantern(canvas, Offset(size.width * (0.14 + i * 0.24), 64), i);
+}
+// 烟花
+_firework(canvas, Offset(size.width * 0.82, size.height * 0.22), 52);
+_firework(canvas, Offset(size.width * 0.16, size.height * 0.34), 38);
+_firework(canvas, Offset(size.width * 0.68, size.height * 0.52), 30);
+// 梅花枝（左下+右上）
+_plum(canvas, Offset(6, size.height - 30), 1);
+_plum(canvas, Offset(size.width - 6, 120), -1);
+// 金色火花
+final rnd = math.Random(2027);
+final spark = Paint()..color = _gold;
+for (var i = 0; i < 90; i++) {
+spark.color = _gold.withValues(alpha: 0.25 + rnd.nextDouble() * 0.6);
+canvas.drawCircle(
+Offset(rnd.nextDouble() * size.width,
+rnd.nextDouble() * size.height),
+0.8 + rnd.nextDouble() * 1.8,
+spark);
+}
+// 底部 2027 大字
+final tp = TextPainter(
+text: TextSpan(
+text: '2027',
+style: TextStyle(
+fontSize: size.width * 0.30,
+fontWeight: FontWeight.w900,
+color: _gold.withValues(alpha: 0.16))),
+textDirection: TextDirection.ltr,
+)..layout();
+tp.paint(canvas,
+Offset((size.width - tp.width) / 2, size.height - tp.height - 6));
+}
+
+void _lantern(Canvas canvas, Offset c, int i) {
+final line = Paint()
+..color = _gold
+..strokeWidth = 2;
+canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, c.dy - 30), line);
+final body = Rect.fromCenter(center: c, width: 52, height: 62);
+canvas.drawOval(
+body,
+Paint()
+..shader = const RadialGradient(colors: [
+Color(0xFFFF5A3C),
+_red,
+Color(0xFF8E1220),
+]).createShader(body));
+final rib = Paint()
+..style = PaintingStyle.stroke
+..strokeWidth = 1.2
+..color = _gold.withValues(alpha: 0.65);
+for (final f in [-0.66, -0.33, 0.0, 0.33, 0.66]) {
+canvas.drawOval(
+Rect.fromCenter(
+center: c, width: 52 * (1 - f.abs()) + 2, height: 62),
+rib);
+}
+canvas.drawRect(
+Rect.fromCenter(center: Offset(c.dx, c.dy - 33), width: 26, height: 7),
+Paint()..color = _gold);
+canvas.drawRect(
+Rect.fromCenter(center: Offset(c.dx, c.dy + 33), width: 26, height: 7),
+Paint()..color = _gold);
+// 福字
+final tp = TextPainter(
+text: const TextSpan(
+text: '福',
+style: TextStyle(
+fontSize: 24, fontWeight: FontWeight.bold, color: _cream)),
+textDirection: TextDirection.ltr,
+)..layout();
+tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
+// 流苏
+for (var k = -2; k <= 2; k++) {
+canvas.drawLine(Offset(c.dx + k * 4, c.dy + 37),
+Offset(c.dx + k * 5, c.dy + 58), line);
+}
+}
+
+void _firework(Canvas canvas, Offset c, double r) {
+final p = Paint()
+..strokeWidth = 2
+..strokeCap = StrokeCap.round;
+for (var i = 0; i < 18; i++) {
+final a = i / 18 * math.pi * 2;
+p.color = (i.isEven? _gold: _cream).withValues(alpha: 0.75);
+canvas.drawLine(
+c + Offset(math.cos(a) * r * 0.35, math.sin(a) * r * 0.35),
+c + Offset(math.cos(a) * r, math.sin(a) * r),
+p);
+canvas.drawCircle(
+c + Offset(math.cos(a) * r, math.sin(a) * r), 2.2, p);
+}
+}
+
+void _plum(Canvas canvas, Offset base, int dir) {
+final branch = Paint()
+..color = const Color(0xFF3A1A12)
+..strokeWidth = 5
+..strokeCap = StrokeCap.round;
+final end = base + Offset(120.0 * dir, -90);
+canvas.drawLine(base, end, branch);
+canvas.drawLine(base + Offset(50.0 * dir, -38),
+base + Offset(96.0 * dir, -110), branch..strokeWidth = 3.5);
+final rnd = math.Random(dir > 0? 7: 9);
+for (var i = 0; i < 16; i++) {
+final f = rnd.nextDouble();
+final c = Offset.lerp(base, end, f)! +
+Offset((rnd.nextDouble() - 0.5) * 44,
+(rnd.nextDouble() - 0.5) * 44 - 12);
+_blossom(canvas, c, 7 + rnd.nextDouble() * 6);
+}
+}
+
+void _blossom(Canvas canvas, Offset c, double r) {
+final petal = Paint()..color = const Color(0xFFFFB7C9);
+for (var i = 0; i < 5; i++) {
+final a = i / 5 * math.pi * 2 - math.pi / 2;
+canvas.drawCircle(
+c + Offset(math.cos(a) * r * 0.62, math.sin(a) * r * 0.62),
+r * 0.58,
+petal);
+}
+canvas.drawCircle(c, r * 0.32, Paint()..color = _gold);
+}
+
+@override
+bool shouldRepaint(_BgPainter old) => false;
+}
+
+// ---------- 主界面 ----------
+class CardRow {
+CardRow({required this.key, this.tier = '', this.note = ''});
+String key; // 完整卡密（本地生成记录；服务器列表只回尾号）
+String tier;
+String note;
+Map<String, dynamic> st = {}; // 服务器状态
+bool selected = false;
+String get hint {
+final norm = key.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+return norm.length >= 4? norm.substring(norm.length - 4): norm;
+}
+}
+
+class AdminPage extends StatefulWidget {
+const AdminPage({super.key});
+@override
+State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+final _server =
+TextEditingController(text: 'https://license.chengshuting.eu.cc');
+final _password = TextEditingController();
+final _count = TextEditingController(text: '1');
+final _note = TextEditingController();
+bool _showPw = false;
+bool _busy = false;
+String _tier = 'month';
+String _msg = '';
+List<CardRow> _rows = [];
+List<String> _lastKeys = [];
+
+File get _histFile =>
+File('${Directory.systemTemp.path}/kami_admin_hist.json');
+
+@override
+void initState() {
+super.initState();
+_loadHist();
+}
+
+Future<void> _loadHist() async {
+try {
+final raw = await _histFile.readAsString();
+final list = jsonDecode(raw) as List;
+setState(() {
+_rows = list
+.map((e) => CardRow(
+key: e['key']?? '', tier: e['tier']?? '',
+note: e['note']?? ''))
+.toList();
+});
+} catch (_) {}
+}
+
+Future<void> _saveHist() async {
+try {
+await _histFile.writeAsString(jsonEncode(_rows
+.map((r) => {'key': r.key, 'tier': r.tier, 'note': r.note})
+.toList()));
+} catch (_) {}
+}
+
+Future<Map<String, dynamic>> _call(String path,
+[Map<String, dynamic> extra = const {}]) async {
+final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
+try {
+final resp = await http
+.post(Uri.parse('$base$path'),
+headers: {
+'Content-Type': 'application/json',
+'Accept': 'application/json',
+'X-Admin-Password': _password.text,
+},
+body: jsonEncode(
+{'admin_password': _password.text,...extra}))
+.timeout(const Duration(seconds: 15));
+final out = jsonDecode(resp.body);
+if (out is Map<String, dynamic>) return out;
+return {'ok': false, 'error': '服务器返回异常'};
+} on TimeoutException {
+return {'ok': false, 'error': '连接超时，请检查网络'};
+} catch (_) {
+return {'ok': false, 'error': '连接不上服务器，请检查网络'};
+}
+}
+
+String _hint(Map<String, dynamic> out) =>
+(out['error']?? '操作失败').toString();
+
+void _say(String s) => setState(() => _msg = s);
+
+Future<void> _refresh() async {
+if (_password.text.isEmpty) {
+_say('先填后台密码。');
+return;
+}
+setState(() => _busy = true);
+final out = await _call('/admin/list');
+setState(() => _busy = false);
+if (out['ok']!= true) {
+_say(_hint(out));
+return;
+}
+final status = <String, Map<String, dynamic>>{};
+for (final row in (out['rows'] as List??? [])) {
+final r = Map<String, dynamic>.from(row as Map);
+if (r['key_hint']!= null) status['${r['key_hint']}'] = r;
+}
+final known = _rows.map((r) => r.hint).toSet();
+setState(() {
+for (final r in _rows) {
+r.st = status[r.hint]?? {};
+if (r.st['tier']!= null) r.tier = '${r.st['tier']}';
+}
+// 服务器有、本地没完整卡密的（桌面端生成的）：只显示尾号
+for (final e in status.entries) {
+if (!known.contains(e.key)) {
+_rows.add(CardRow(key: '****${e.key}', tier: '${e.value['tier']?? ''}',
+note: '${e.value['note']?? ''}')
+..st = e.value);
+}
+}
+_msg = '状态已刷新 ${DateTime.now().toString().substring(11, 19)}';
+});
+}
+
+Future<void> _gen() async {
+if (_password.text.isEmpty) {
+_say('先填后台密码。');
+return;
+}
+final count = int.tryParse(_count.text.trim())?? 0;
+if (count < 1 || count > 1000) {
+_say('生成数量须为 1–1000 的整数');
+return;
+}
+setState(() => _busy = true);
+final out = await _call(
+'/admin/create', {'tier': _tier, 'count': count, 'note': _note.text});
+setState(() => _busy = false);
+if (out['ok']!= true) {
+_say(_hint(out));
+_warn('生成失败', _hint(out));
+return;
+}
+final keys = (out['keys'] as List).map((e) => '$e').toList();
+setState(() {
+_lastKeys = keys;
+_rows = [
+...keys.map((k) => CardRow(key: k, tier: _tier, note: _note.text)),
+..._rows.where((r) =>!keys.contains(r.key)),
+];
+_msg = '已生成 ${keys.length} 张卡，点「复制全部新卡」发给买家。';
+});
+await _saveHist();
+_refresh();
+}
+
+List<CardRow> get _selected =>
+_rows.where((r) => r.selected &&!r.key.startsWith('****')).toList();
+
+Future<void> _actMany(String path, Map<String, dynamic> extra, String verb,
+{bool confirm = false}) async {
+final sel = _selected;
+if (sel.isEmpty) {
+_say('先勾选卡密（完整卡密才能操作，****尾号是其他端生成的）');
+return;
+}
+if (confirm) {
+final ok = await showDialog<bool>(
+context: context,
+builder: (_) => AlertDialog(
+backgroundColor: _wine,
+title: Text('$verb卡密', style: const TextStyle(color: _cream)),
+content: Text(
+'确定$verb选中的 ${sel.length} 张卡？${verb == '删除'? '\n删除后立即失效且不可恢复。': ''}',
+style: const TextStyle(color: _cream)),
+actions: [
+TextButton(
+onPressed: () => Navigator.pop(context, false),
+child: const Text('取消')),
+TextButton(
+onPressed: () => Navigator.pop(context, true),
+child: const Text('确定')),
+],
+),
+);
+if (ok!= true) return;
+}
+setState(() => _busy = true);
+var okN = 0, fail = 0;
+var lastErr = '';
+for (var i = 0; i < sel.length; i++) {
+_say('$verb中… ${i + 1}/${sel.length}');
+final out = await _call(path, {'key': sel[i].key,...extra});
+if (out['ok'] == true) {
+okN++;
+if (path == '/admin/delete') _rows.remove(sel[i]);
+} else {
+fail++;
+lastErr = _hint(out);
+}
+}
+setState(() => _busy = false);
+_say(fail == 0
+? '$verb完成：共 $okN 张'
+: '$verb完成：成功 $okN 张，失败 $fail 张（$lastErr）');
+await _saveHist();
+_refresh();
+}
+
+Future<void> _extend() async {
+if (_selected.isEmpty) {
+_say('先勾选卡密');
+return;
+}
+var tier = 'month';
+final ok = await showDialog<bool>(
+context: context,
+builder: (_) => StatefulBuilder(
+builder: (ctx, setDlg) => AlertDialog(
+backgroundColor: _wine,
+title: const Text('续期', style: TextStyle(color: _cream)),
+content: DropdownButton<String>(
+value: tier,
+isExpanded: true,
+dropdownColor: _wine,
+style: const TextStyle(color: _cream),
+items: tiers.entries
+.map((e) =>
+DropdownMenuItem(value: e.key, child: Text(e.value)))
+.toList(),
+onChanged: (v) => setDlg(() => tier = v?? tier),
+),
+actions: [
+TextButton(
+onPressed: () => Navigator.pop(ctx, false),
+child: const Text('取消')),
+TextButton(
+onPressed: () => Navigator.pop(ctx, true),
+child: const Text('确定续期')),
+],
+),
+),
+);
+if (ok == true) {
+_actMany('/admin/extend', {'tier': tier}, '续期');
+}
+}
+
+void _warn(String title, String body) {
+showDialog(
+context: context,
+builder: (_) => AlertDialog(
+backgroundColor: _wine,
+title: Text(title, style: const TextStyle(color: _cream)),
+content: Text(body, style: const TextStyle(color: _cream)),
+actions: [
+TextButton(
+onPressed: () => Navigator.pop(context),
+child: const Text('知道了')),
+],
+),
+);
+}
+
+Future<void> _copy(List<String> keys, String what) async {
+if (keys.isEmpty) {
+_say('还没有可复制的卡密，先生成或勾选。');
+return;
+}
+await Clipboard.setData(ClipboardData(text: keys.join('\n')));
+_say('已复制${what} ${keys.length} 张卡密，可以直接粘贴发送。');
+}
+
+String _remaining(CardRow r) {
+final st = r.st;
+if (st.isEmpty) return '-';
+if (st['permanent'] == true) return '永久';
+final sec = (st['remaining_seconds'] as num?)?.toInt();
+if (sec == null) return '-';
+if (sec <= 0) return '已到期';
+if (sec < 3600) return '剩${(sec / 60).ceil()}分钟';
+if (sec < 86400) return '剩${(sec / 3600).toStringAsFixed(1)}小时';
+return '剩${(sec / 86400).ceil()}天';
+}
+
+String _status(CardRow r) {
+final st = r.st;
+if (st.isEmpty) return '未刷新';
+if (st['disabled'] == 1 || st['disabled'] == true) return '已禁用';
+final sec = (st['remaining_seconds'] as num?)?.toInt();
+if (st['permanent']!= true && sec!= null && sec <= 0) return '已到期';
+if ((st['activated'] as num??? 0) == 0) return '未激活';
+return (st['machine']?? '').toString().isNotEmpty? '已绑定': '已激活';
+}
+
+String _expires(CardRow r) {
+final st = r.st;
+if (st['permanent'] == true) return '永久';
+final exp = (st['expires'] as num?)?.toInt();
+if (exp == null || exp == 0) return '-';
+final d = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
+return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+InputDecoration _dec(String label) => InputDecoration(
+labelText: label,
+labelStyle: const TextStyle(color: _cream),
+filled: true,
+fillColor: _cardBg,
+enabledBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(12),
+borderSide: const BorderSide(color: _gold)),
+focusedBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(12),
+borderSide: const BorderSide(color: _gold, width: 2)),
+);
+
+@override
+Widget build(BuildContext context) {
+final selCount = _rows.where((r) => r.selected).length;
+return Scaffold(
+body: Stack(children: [
+const Positioned.fill(child: NewYearBg()),
+SafeArea(
+child: Column(children: [
+// 标题栏（深酒红+鎏金线，跟皮肤一体）
+Container(
+padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+decoration: const BoxDecoration(
+gradient: LinearGradient(colors: [_wine, _red, _wine]),
+border: Border(bottom: BorderSide(color: _gold)),
+),
+child: Row(children: [
+ClipRRect(
+borderRadius: BorderRadius.circular(6),
+child: Image.asset('assets/app_icon.png',
+width: 30, height: 30),
+),
+const SizedBox(width: 10),
+const Text('卡密后台 v1.0',
+style: TextStyle(
+color: _cream,
+fontSize: 18,
+fontWeight: FontWeight.bold)),
+const Spacer(),
+IconButton(
+icon: const Icon(Icons.refresh, color: _cream),
+tooltip: '刷新',
+onPressed: _busy? null: _refresh,
+),
+]),
+),
+Expanded(
+child: ListView(
+padding: const EdgeInsets.all(14),
+children: [
+TextField(
+controller: _server,
+style: const TextStyle(color: _cream),
+decoration: _dec('云验证服务器地址'),
+),
+const SizedBox(height: 10),
+TextField(
+controller: _password,
+obscureText:!_showPw,
+style: const TextStyle(color: _cream),
+decoration: _dec('后台密码（只存内存，不落盘）').copyWith(
+suffixIcon: IconButton(
+icon: Icon(
+_showPw
+? Icons.visibility_off
+: Icons.visibility,
+color: _cream),
+onPressed: () =>
+setState(() => _showPw =!_showPw),
+),
+),
+),
+const SizedBox(height: 10),
+DropdownButtonFormField<String>(
+value: _tier,
+dropdownColor: _wine,
+style: const TextStyle(color: _cream),
+decoration: _dec('选择时长档位'),
+items: tiers.entries
+.map((e) => DropdownMenuItem(
+value: e.key, child: Text(e.value)))
+.toList(),
+onChanged: (v) => setState(() => _tier = v?? _tier),
+),
+const SizedBox(height: 10),
+Row(children: [
+Expanded(
+flex: 1,
+child: TextField(
+controller: _count,
+keyboardType: TextInputType.number,
+style: const TextStyle(color: _cream),
+decoration: _dec('生成数量'),
+),
+),
+const SizedBox(width: 10),
+Expanded(
+flex: 2,
+child: TextField(
+controller: _note,
+style: const TextStyle(color: _cream),
+decoration: _dec('备注（可选）'),
+),
+),
+]),
+const SizedBox(height: 12),
+FilledButton(
+style: FilledButton.styleFrom(
+backgroundColor: _red,
+foregroundColor: _cream,
+padding: const EdgeInsets.symmetric(vertical: 14),
+side: const BorderSide(color: _gold),
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(12)),
+),
+onPressed: _busy? null: _gen,
+child: const Text('生成卡密',
+style: TextStyle(
+fontSize: 17, fontWeight: FontWeight.bold)),
+),
+const SizedBox(height: 8),
+OutlinedButton(
+style: OutlinedButton.styleFrom(
+foregroundColor: _cream,
+side: const BorderSide(color: _gold)),
+onPressed: () => _copy(_lastKeys, '全部新卡'),
+child: const Text('一键复制全部新卡'),
+),
+if (_msg.isNotEmpty)
+Padding(
+padding: const EdgeInsets.symmetric(vertical: 8),
+child: Text(_msg,
+style: const TextStyle(color: _gold)),
+),
+// 批量操作栏
+Row(children: [
+Checkbox(
+value: _rows.isNotEmpty &&
+_rows.every((r) => r.selected),
+activeColor: _red,
+checkColor: _cream,
+side: const BorderSide(color: _gold),
+onChanged: (v) => setState(() {
+for (final r in _rows) {
+r.selected = v?? false;
+}
+}),
+),
+Text('全选 已选 $selCount 张 / 共 ${_rows.length} 张',
+style: const TextStyle(color: _cream)),
+]),
+Wrap(spacing: 8, runSpacing: 8, children: [
+_opBtn('复制选中',
+() => _copy(_selected.map((r) => r.key).toList(), '选中')),
+_opBtn('禁用/启用',
+() => _actMany('/admin/disable', {}, '禁用/启用')),
+_opBtn('续期', _extend),
+_opBtn(
+'强制解绑',
+() => _actMany('/admin/reset_machine', {}, '强制解绑',
+confirm: true)),
+_opBtn(
+'删除',
+() => _actMany('/admin/delete', {}, '删除',
+confirm: true)),
+]),
+const SizedBox(height: 12),
+if (_busy) const LinearProgressIndicator(color: _gold),
+..._rows.map((r) => Card(
+color: _cardBg,
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(12),
+side: const BorderSide(color: _gold),
+),
+child: ListTile(
+leading: Checkbox(
+value: r.selected,
+activeColor: _red,
+checkColor: _cream,
+side: const BorderSide(color: _gold),
+onChanged: (v) =>
+setState(() => r.selected = v?? false),
+),
+title: Text(r.key,
+style: const TextStyle(
+color: _cream,
+fontWeight: FontWeight.bold)),
+subtitle: Text(
+'${tierShort[r.tier]?? r.tier} · ${_remaining(r)} · ${_status(r)} · 到期 ${_expires(r)}'
+'${r.note.isNotEmpty? ' · ${r.note}': ''}',
+style: const TextStyle(color: _gold),
+),
+trailing: r.key.startsWith('****')
+? null
+: IconButton(
+icon: const Icon(Icons.copy,
+color: _cream),
+onPressed: () => _copy([r.key], ''),
+),
+onTap: () =>
+setState(() => r.selected =!r.selected),
+),
+)),
+if (_rows.isEmpty)
+const Padding(
+padding: EdgeInsets.all(24),
+child: Text('还没有卡密，填密码后点「生成卡密」或右上刷新。',
+textAlign: TextAlign.center,
+style: TextStyle(color: _cream)),
+),
+],
+),
+),
+]),
+),
+]),
+);
+}
+
+Widget _opBtn(String label, VoidCallback fn) {
+return OutlinedButton(
+style: OutlinedButton.styleFrom(
+foregroundColor: _cream, side: const BorderSide(color: _gold)),
+onPressed: _busy? null: fn,
+child: Text(label),
+);
+}
+}
