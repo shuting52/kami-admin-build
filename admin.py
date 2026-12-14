@@ -1,20 +1,21 @@
-import sys, json, os, re, subprocess, urllib.request, urllib.error, time, hashlib, base64
+import sys, json, os, re, subprocess, urllib.request, urllib.error, time, hashlib, base64, math, random
 from pathlib import Path
-from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal
-from PySide6.QtGui import QIcon, QPixmap, QColor
+from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPointF, QRectF
+from PySide6.QtGui import (QIcon, QPixmap, QColor, QPainter, QPen, QBrush,
+    QLinearGradient, QRadialGradient, QFont, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QSpinBox, QLineEdit, QPushButton, QTextEdit, QDialog, QComboBox,
+    QLabel, QSpinBox, QLineEdit, QPushButton, QDialog, QComboBox,
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v2.3（2026-12-14：表格放大+删编号；v2.2 新增检查更新，启动自动查 /admin-version、一键下载替换；v2.1 全选批量+图标+液态玻璃）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.0（2027 新年皮肤：中国红+鎏金+深酒红自绘背景，红灯笼/梅花/烟花/2027；小肥鱼启动特效；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
 # 后台密码只存内存不落盘。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "2.3"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.0"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1211,68 +1212,311 @@ def icon_pixmap(size=40):
     except Exception:
         return QPixmap()
 
-# 液态玻璃主题：柔和渐变底 + 半透明磨砂卡片 + 玻璃胶囊按钮
+# 2027 新年皮肤：中国红 + 鎏金 + 深酒红；背景由 NewYearWidget 自绘（灯笼/梅花/烟花/2027），
+# 控件走奶油金玻璃，文字深酒红保证可读。
 GLASS_QSS = """
-QWidget#root { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-    stop:0 #dfe9ff, stop:0.45 #e9e2ff, stop:1 #ffe3f1); }
-QLabel { color: #3d3461; font-size: 14px; background: transparent; }
-QLabel#title { font-size: 19px; font-weight: bold; color: #4a3f7d; }
-QLabel#msg { color: #6b5f9e; }
-QLineEdit, QSpinBox { background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.85);
-    border-radius: 10px; padding: 6px 10px; color: #332a57; font-size: 14px;
-    selection-background-color: #ff9ec7; }
-QLineEdit:focus, QSpinBox:focus { border: 1px solid #ff9ec7; background: rgba(255,255,255,0.75); }
+QLabel { color: #ffe9c4; font-size: 14px; background: transparent; }
+QLabel#title { font-size: 19px; font-weight: bold; color: #ffd98a; }
+QLabel#msg { color: #ffd98a; font-weight: bold; }
+QLineEdit, QSpinBox { background: rgba(255,244,220,0.88); border: 1px solid rgba(255,205,110,0.95);
+    border-radius: 10px; padding: 6px 10px; color: #5a0f14; font-size: 14px;
+    selection-background-color: #e8b34b; }
+QLineEdit:focus, QSpinBox:focus { border: 1px solid #ffd98a; background: rgba(255,250,235,0.97); }
 QComboBox { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 rgba(255,255,255,0.85), stop:0.5 rgba(255,255,255,0.5), stop:1 rgba(235,228,255,0.6));
-    border: 1px solid rgba(255,255,255,0.95); border-radius: 14px;
-    padding: 8px 14px; color: #4a3f7d; font-size: 16px; font-weight: bold; }
-QComboBox:hover { border-color: #ffb9d9; background: rgba(255,255,255,0.85); }
-QComboBox:focus { border: 1px solid #ff9ec7; }
+    stop:0 rgba(255,248,228,0.95), stop:0.5 rgba(255,236,200,0.88), stop:1 rgba(255,220,170,0.9));
+    border: 1px solid rgba(255,205,110,0.98); border-radius: 14px;
+    padding: 8px 14px; color: #7a1414; font-size: 16px; font-weight: bold; }
+QComboBox:hover { border-color: #ffd98a; background: rgba(255,250,235,0.97); }
+QComboBox:focus { border: 1px solid #ffd98a; }
 QComboBox::drop-down { border: none; width: 34px; }
 QComboBox::down-arrow { width: 0; height: 0; border-left: 6px solid transparent;
-    border-right: 6px solid transparent; border-top: 8px solid #ff5ea3; }
-QComboBox QAbstractItemView { background: rgba(250,246,255,0.97);
-    border: 1px solid rgba(255,185,217,0.9); border-radius: 12px; color: #4a3f7d;
+    border-right: 6px solid transparent; border-top: 8px solid #c0272d; }
+QComboBox QAbstractItemView { background: rgba(255,246,226,0.98);
+    border: 1px solid rgba(232,179,75,0.95); border-radius: 12px; color: #7a1414;
     font-size: 15px; outline: none; padding: 4px; }
 QComboBox QAbstractItemView::item { min-height: 34px; padding: 4px 10px; border-radius: 8px; }
 QComboBox QAbstractItemView::item:selected { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #ffb3d4, stop:1 #ff5ea3); color: white; }
-QPushButton { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.9);
-    border-radius: 12px; padding: 7px 12px; color: #4a3f7d; font-size: 14px; }
-QPushButton:hover { background: rgba(255,255,255,0.8); border-color: #ffb9d9; }
-QPushButton:pressed { background: rgba(255,214,235,0.85); }
+    stop:0 #d93a2b, stop:1 #a31621); color: #ffe9c4; }
+QPushButton { background: rgba(255,244,220,0.82); border: 1px solid rgba(255,205,110,0.95);
+    border-radius: 12px; padding: 7px 12px; color: #7a1414; font-size: 14px; }
+QPushButton:hover { background: rgba(255,250,235,0.96); border-color: #ffd98a; }
+QPushButton:pressed { background: rgba(255,224,170,0.95); }
 QPushButton#genBtn { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #ffb3d4, stop:0.5 #ff7eb6, stop:1 #ff5ea3);
-    border: 1px solid rgba(255,255,255,0.9); color: white;
+    stop:0 #e8452c, stop:0.5 #c0272d, stop:1 #8f1220);
+    border: 1px solid rgba(255,217,138,0.98); color: #ffe9c4;
     font-size: 17px; font-weight: bold; border-radius: 16px; }
 QPushButton#genBtn:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #ffc2de, stop:0.5 #ff8fc0, stop:1 #ff6dab); }
-QPushButton#delBtn { color: #c2185b; }
-QPushButton#delBtn:hover { background: rgba(255,205,225,0.85); border-color: #ff8fb8; }
-QCheckBox { color: #4a3f7d; font-size: 14px; background: transparent; spacing: 6px; }
+    stop:0 #f0563a, stop:0.5 #cf3238, stop:1 #a31621); }
+QPushButton#delBtn { color: #a31621; font-weight: bold; }
+QPushButton#delBtn:hover { background: rgba(255,214,190,0.95); border-color: #e8452c; }
+QCheckBox { color: #ffe9c4; font-size: 14px; background: transparent; spacing: 6px; }
 QCheckBox::indicator { width: 18px; height: 18px; border-radius: 6px;
-    border: 1px solid rgba(160,140,220,0.7); background: rgba(255,255,255,0.6); }
-QCheckBox::indicator:checked { background: #ff7eb6; border-color: #ff5ea3; }
-QTextEdit { background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.85);
-    border-radius: 14px; padding: 8px; color: #332a57; font-size: 14px; }
-QTableWidget { background: rgba(255,255,255,0.42); alternate-background-color: rgba(255,255,255,0.28);
-    border: 1px solid rgba(255,255,255,0.85); border-radius: 14px; color: #332a57;
-    font-size: 14px; gridline-color: rgba(170,155,225,0.35); }
+    border: 1px solid rgba(255,205,110,0.9); background: rgba(255,244,220,0.85); }
+QCheckBox::indicator:checked { background: #c0272d; border-color: #ffd98a; }
+QTableWidget { background: rgba(255,246,226,0.9); alternate-background-color: rgba(255,236,205,0.78);
+    border: 1px solid rgba(255,205,110,0.95); border-radius: 14px; color: #5a0f14;
+    font-size: 14px; gridline-color: rgba(192,39,45,0.25); }
 QTableWidget::item { padding: 8px 8px; }
-QTableWidget::item:selected { background: rgba(255,126,182,0.45); color: #4a1030; }
-QHeaderView::section { background: rgba(255,255,255,0.65); color: #4a3f7d; font-weight: bold;
-    border: none; border-bottom: 1px solid rgba(170,155,225,0.4); padding: 10px 8px; font-size: 14px; }
-QScrollBar:vertical { background: rgba(255,255,255,0.35); width: 10px; border-radius: 5px; }
-QScrollBar::handle:vertical { background: rgba(255,158,199,0.7); border-radius: 5px; min-height: 30px; }
+QTableWidget::item:selected { background: rgba(232,179,75,0.55); color: #5a0f14; }
+QHeaderView::section { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+    stop:0 #c0272d, stop:1 #8f1220); color: #ffe9c4; font-weight: bold;
+    border: none; border-bottom: 1px solid rgba(255,205,110,0.8); padding: 10px 8px; font-size: 14px; }
+QScrollBar:vertical { background: rgba(255,244,220,0.35); width: 10px; border-radius: 5px; }
+QScrollBar::handle:vertical { background: rgba(232,179,75,0.85); border-radius: 5px; min-height: 30px; }
+QScrollBar:horizontal { background: rgba(255,244,220,0.35); height: 10px; border-radius: 5px; }
+QScrollBar::handle:horizontal { background: rgba(232,179,75,0.85); border-radius: 5px; min-width: 30px; }
 QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-    stop:0 #dfe9ff, stop:1 #ffe3f1); }
+    stop:0 #5e0a12, stop:0.55 #8f1220, stop:1 #c0272d); }
 """
+
+def _draw_lantern(pa, cx, top, w, h, sway=0.0):
+    """红灯笼：金顶金底、竖骨、福字、流苏。"""
+    cx = cx + sway
+    pa.save()
+    pa.setPen(QPen(QColor(232, 179, 75), 2))
+    pa.drawLine(QPointF(cx, top - 26), QPointF(cx, top))
+    body = QRectF(cx - w / 2, top, w, h)
+    grad = QRadialGradient(body.center(), w * 0.72)
+    grad.setColorAt(0, QColor(240, 84, 52))
+    grad.setColorAt(0.65, QColor(205, 38, 40))
+    grad.setColorAt(1, QColor(150, 18, 28))
+    pa.setBrush(QBrush(grad))
+    pa.setPen(QPen(QColor(255, 205, 110, 200), 1.4))
+    pa.drawEllipse(body)
+    pa.setBrush(Qt.NoBrush)
+    pa.setPen(QPen(QColor(255, 190, 90, 130), 1.2))
+    for f in (-0.72, -0.42, 0.42, 0.72):
+        pa.drawEllipse(QRectF(cx - w / 2 * abs(f) - w * 0.14, top, w * (abs(f) + 0.28), h))
+    pa.setBrush(QBrush(QColor(232, 179, 75)))
+    pa.setPen(Qt.NoPen)
+    pa.drawRoundedRect(QRectF(cx - w * 0.2, top - 7, w * 0.4, 9), 3, 3)
+    pa.drawRoundedRect(QRectF(cx - w * 0.2, top + h - 2, w * 0.4, 9), 3, 3)
+    pa.setPen(QColor(255, 233, 196))
+    pa.setFont(QFont("Microsoft YaHei", max(13, int(w * 0.34)), QFont.Bold))
+    pa.drawText(body, Qt.AlignCenter, "福")
+    pa.setPen(QPen(QColor(232, 179, 75), 2))
+    for dx in (-10, -5, 0, 5, 10):
+        pa.drawLine(QPointF(cx + dx, top + h + 7), QPointF(cx + dx * 1.3, top + h + 34))
+    pa.restore()
+
+def _draw_plum(pa, x, y, scale, flip=1):
+    """梅花枝：深棕枝条 + 粉梅五瓣 + 金蕊。"""
+    pa.save()
+    pa.translate(x, y)
+    pa.scale(flip * scale, scale)
+    pa.setPen(QPen(QColor(74, 32, 22, 220), 5, Qt.SolidLine, Qt.RoundCap))
+    branch = QPainterPath(QPointF(0, 0))
+    branch.cubicTo(QPointF(60, -14), QPointF(120, -34), QPointF(185, -30))
+    pa.drawPath(branch)
+    pa.setPen(QPen(QColor(74, 32, 22, 200), 3, Qt.SolidLine, Qt.RoundCap))
+    twig = QPainterPath(QPointF(70, -18))
+    twig.cubicTo(QPointF(95, -44), QPointF(115, -58), QPointF(140, -64))
+    pa.drawPath(twig)
+    rng = random.Random(2027)
+    spots = [(28, -8), (62, -20), (96, -28), (128, -32), (162, -30), (104, -50), (136, -62), (46, -2)]
+    for fx, fy in spots:
+        r = rng.uniform(9, 14)
+        for i in range(5):
+            a = math.radians(i * 72 - 90)
+            petal = QPointF(fx + math.cos(a) * r * 0.62, fy + math.sin(a) * r * 0.62)
+            pa.setBrush(QBrush(QColor(255, 168, 188, 235)))
+            pa.setPen(QPen(QColor(220, 90, 120, 160), 1))
+            pa.drawEllipse(petal, r * 0.58, r * 0.58)
+        pa.setBrush(QBrush(QColor(255, 214, 110)))
+        pa.setPen(Qt.NoPen)
+        pa.drawEllipse(QPointF(fx, fy), 3.2, 3.2)
+    pa.restore()
+
+def _draw_firework(pa, cx, cy, r, color, alpha=170):
+    pa.save()
+    for i in range(18):
+        a = math.radians(i * 20)
+        c = QColor(color)
+        c.setAlpha(alpha)
+        pa.setPen(QPen(c, 2, Qt.SolidLine, Qt.RoundCap))
+        pa.drawLine(QPointF(cx + math.cos(a) * r * 0.35, cy + math.sin(a) * r * 0.35),
+                    QPointF(cx + math.cos(a) * r, cy + math.sin(a) * r))
+        pa.setBrush(QBrush(c)); pa.setPen(Qt.NoPen)
+        pa.drawEllipse(QPointF(cx + math.cos(a) * r, cy + math.sin(a) * r), 2.6, 2.6)
+    pa.restore()
+
+def paint_newyear(pa, rect, t=0.0):
+    """2027 新年背景：深酒红→中国红渐变 + 灯笼 + 梅花 + 烟花 + 金色火花 + 底部 2027。"""
+    w, h = rect.width(), rect.height()
+    grad = QLinearGradient(0, 0, w, h)
+    grad.setColorAt(0, QColor(74, 6, 14))
+    grad.setColorAt(0.5, QColor(128, 14, 26))
+    grad.setColorAt(1, QColor(176, 28, 34))
+    pa.fillRect(rect, QBrush(grad))
+    glow = QRadialGradient(w * 0.5, h * 0.32, max(w, h) * 0.62)
+    glow.setColorAt(0, QColor(255, 170, 80, 52))
+    glow.setColorAt(1, QColor(255, 170, 80, 0))
+    pa.fillRect(rect, QBrush(glow))
+    rng = random.Random(20270101)
+    for _ in range(90):  # 金色火花
+        x, y = rng.uniform(0, w), rng.uniform(0, h)
+        r = rng.uniform(0.8, 2.6)
+        tw = 0.55 + 0.45 * math.sin(t * 2.2 + x * 0.05)
+        pa.setBrush(QBrush(QColor(255, 214, 110, int(150 * tw))))
+        pa.setPen(Qt.NoPen)
+        pa.drawEllipse(QPointF(x, y), r, r)
+    _draw_firework(pa, w * 0.86, h * 0.2, 62, QColor(255, 205, 110), 150)
+    _draw_firework(pa, w * 0.68, h * 0.12, 40, QColor(255, 168, 188), 130)
+    _draw_firework(pa, w * 0.14, h * 0.78, 48, QColor(255, 205, 110), 110)
+    sway = math.sin(t * 1.4) * 4
+    _draw_lantern(pa, 64, 34, 86, 72, sway)
+    _draw_lantern(pa, w - 64, 34, 86, 72, -sway)
+    _draw_lantern(pa, 150, 16, 54, 46, -sway * 0.7)
+    _draw_lantern(pa, w - 150, 16, 54, 46, sway * 0.7)
+    _draw_plum(pa, -6, h - 26, 1.0, flip=1)
+    _draw_plum(pa, w + 6, 66, 0.85, flip=-1)
+    pa.save()
+    pa.setPen(QColor(255, 205, 110, 46))
+    pa.setFont(QFont("Microsoft YaHei", 92, QFont.Bold))
+    pa.drawText(QRectF(0, h - 128, w, 118), Qt.AlignHCenter | Qt.AlignBottom, "2027")
+    pa.restore()
+
+class NewYearWidget(QWidget):
+    """主界面根控件：自绘新年背景（不依赖图片），子控件透明叠在上面。"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._t0 = time.time()
+        self._anim = QTimer(self)
+        self._anim.timeout.connect(self.update)
+        self._anim.start(120)  # 灯笼轻摆+火花闪烁，低频不卡界面
+    def paintEvent(self, _event):
+        pa = QPainter(self)
+        pa.setRenderHint(QPainter.Antialiasing)
+        paint_newyear(pa, self.rect(), time.time() - self._t0)
+
+def _draw_fat_fish(pa, cx, cy, size, wag):
+    """圆滚滚小肥鱼：金橙圆身、摆尾、鱼鳍、腮红、嘟嘴。wag=-1..1 尾巴摆动相位。"""
+    pa.save()
+    pa.translate(cx, cy)
+    s = size
+    # 尾巴（随 wag 摆）
+    tail = QPainterPath(QPointF(-s * 0.72, 0))
+    tail.cubicTo(QPointF(-s * 1.25, -s * 0.55 + wag * s * 0.3), QPointF(-s * 1.45, -s * 0.1 + wag * s * 0.42),
+                 QPointF(-s * 1.32, wag * s * 0.45))
+    tail.cubicTo(QPointF(-s * 1.45, s * 0.12 + wag * s * 0.42), QPointF(-s * 1.25, s * 0.55 + wag * s * 0.3),
+                 QPointF(-s * 0.72, 0))
+    pa.setBrush(QBrush(QColor(232, 120, 44, 235)))
+    pa.setPen(QPen(QColor(255, 205, 110, 200), 2))
+    pa.drawPath(tail)
+    # 背鳍
+    fin = QPainterPath(QPointF(-s * 0.25, -s * 0.62))
+    fin.cubicTo(QPointF(s * 0.05, -s * 1.05), QPointF(s * 0.4, -s * 0.95), QPointF(s * 0.45, -s * 0.6))
+    fin.cubicTo(QPointF(s * 0.1, -s * 0.48), QPointF(-s * 0.1, -s * 0.5), QPointF(-s * 0.25, -s * 0.62))
+    pa.setBrush(QBrush(QColor(240, 140, 52, 230)))
+    pa.drawPath(fin)
+    # 圆身体
+    body = QRectF(-s * 0.95, -s * 0.78, s * 1.9, s * 1.56)
+    grad = QRadialGradient(QPointF(s * 0.25, -s * 0.3), s * 1.35)
+    grad.setColorAt(0, QColor(255, 196, 92))
+    grad.setColorAt(0.6, QColor(248, 150, 56))
+    grad.setColorAt(1, QColor(224, 104, 36))
+    pa.setBrush(QBrush(grad))
+    pa.setPen(QPen(QColor(255, 217, 138), 2.4))
+    pa.drawEllipse(body)
+    # 肚皮
+    pa.setBrush(QBrush(QColor(255, 236, 200, 215)))
+    pa.setPen(Qt.NoPen)
+    pa.drawEllipse(QRectF(-s * 0.45, s * 0.08, s * 1.15, s * 0.62))
+    # 鳞片弧
+    pa.setBrush(Qt.NoBrush)
+    pa.setPen(QPen(QColor(255, 220, 150, 150), 2))
+    for fx, fy in [(-0.45, -0.35), (-0.1, -0.45), (0.25, -0.4), (-0.3, -0.05), (0.05, -0.12)]:
+        pa.drawArc(QRectF(s * fx - s * 0.16, s * fy - s * 0.16, s * 0.32, s * 0.32), 200 * 16, 140 * 16)
+    # 胸鳍（扇动）
+    flap = math.sin(wag * math.pi) * 0.25
+    pfin = QPainterPath(QPointF(-s * 0.05, s * 0.28))
+    pfin.cubicTo(QPointF(-s * 0.5, s * (0.55 + flap)), QPointF(-s * 0.55, s * (0.95 + flap)),
+                 QPointF(-s * 0.12, s * 0.82))
+    pfin.cubicTo(QPointF(s * 0.08, s * 0.6), QPointF(s * 0.1, s * 0.4), QPointF(-s * 0.05, s * 0.28))
+    pa.setBrush(QBrush(QColor(240, 140, 52, 235)))
+    pa.setPen(QPen(QColor(255, 205, 110, 200), 2))
+    pa.drawPath(pfin)
+    # 眼睛+高光、腮红、嘟嘴
+    pa.setBrush(QBrush(QColor(52, 24, 18)))
+    pa.setPen(Qt.NoPen)
+    pa.drawEllipse(QPointF(s * 0.52, -s * 0.22), s * 0.1, s * 0.12)
+    pa.setBrush(QBrush(QColor(255, 255, 255)))
+    pa.drawEllipse(QPointF(s * 0.56, -s * 0.27), s * 0.035, s * 0.04)
+    pa.setBrush(QBrush(QColor(255, 130, 140, 150)))
+    pa.drawEllipse(QPointF(s * 0.42, s * 0.08), s * 0.16, s * 0.1)
+    pa.setBrush(Qt.NoBrush)
+    pa.setPen(QPen(QColor(160, 60, 30), 3, Qt.SolidLine, Qt.RoundCap))
+    pa.drawEllipse(QPointF(s * 0.88, s * 0.08), s * 0.09, s * 0.11)
+    pa.restore()
+
+class FatFishSplash(QWidget):
+    """小肥鱼启动特效：新年背景上肥鱼游过+吐泡泡+水波纹，约 2.6 秒，点击/按键跳过。"""
+    finished = Signal()
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
+        self.setWindowIcon(app_icon())
+        self.resize(900, 680)
+        self._t0 = time.time()
+        self._done = False
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(16)  # ~60fps，纯 QPainter 不阻塞
+    def _tick(self):
+        if time.time() - self._t0 >= 2.6:
+            self._finish()
+        else:
+            self.update()
+    def _finish(self):
+        if self._done:
+            return
+        self._done = True
+        self._timer.stop()
+        self.finished.emit()
+        self.close()
+    def mousePressEvent(self, _event):
+        self._finish()
+    def keyPressEvent(self, _event):
+        self._finish()
+    def paintEvent(self, _event):
+        pa = QPainter(self)
+        pa.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        t = time.time() - self._t0
+        paint_newyear(pa, self.rect(), t)
+        prog = min(1.0, t / 2.6)
+        ease = 1 - (1 - prog) ** 2
+        cx = -140 + (w + 280) * ease
+        cy = h * 0.52 + math.sin(t * 3.2) * 26
+        # 水波纹
+        for i in range(3):
+            ph = (t * 0.9 + i / 3) % 1.0
+            pa.setBrush(Qt.NoBrush)
+            pa.setPen(QPen(QColor(255, 220, 150, int(120 * (1 - ph))), 2))
+            rw = 60 + ph * 190
+            pa.drawEllipse(QPointF(cx, cy + 78), rw, rw * 0.22)
+        # 泡泡（从鱼嘴冒出上升）
+        rng = random.Random(7)
+        for i in range(14):
+            bt = (t * 0.55 + i / 14) % 1.0
+            bx = cx + 92 + math.sin((t + i) * 4) * 8 + rng.uniform(-6, 6)
+            by = cy - 6 - bt * 150
+            pa.setBrush(QBrush(QColor(255, 255, 255, int(90 * (1 - bt)))))
+            pa.setPen(QPen(QColor(255, 240, 210, int(170 * (1 - bt))), 1.4))
+            pa.drawEllipse(QPointF(bx, by), 4 + bt * 9, 4 + bt * 9)
+        _draw_fat_fish(pa, cx, cy, 86, math.sin(t * 9))
+        pa.setPen(QColor(255, 233, 196))
+        pa.setFont(QFont("Microsoft YaHei", 30, QFont.Bold))
+        pa.drawText(QRectF(0, h * 0.68, w, 52), Qt.AlignHCenter, "卡密后台 · 2027")
+        pa.setFont(QFont("Microsoft YaHei", 13))
+        pa.setPen(QColor(255, 217, 138, 210))
+        pa.drawText(QRectF(0, h * 0.68 + 56, w, 30), Qt.AlignHCenter, "小肥鱼来啦，点击跳过")
 
 def glass_shadow(widget, blur=24, alpha=70):
     eff = QGraphicsDropShadowEffect(widget)
     eff.setBlurRadius(blur)
     eff.setOffset(0, 4)
-    eff.setColor(QColor(120, 90, 180, alpha))
+    eff.setColor(QColor(90, 10, 16, alpha))
     widget.setGraphicsEffect(eff)
 
 TIERS = [
@@ -1459,7 +1703,7 @@ class Admin(QMainWindow):
         self.last_keys = []
         self._syncing_sel = False
         self.resize(900, 680)
-        w = QWidget()
+        w = NewYearWidget()
         w.setObjectName("root")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(16, 14, 16, 14)
@@ -1507,11 +1751,6 @@ class Admin(QMainWindow):
             b.clicked.connect(fn)
             r.addWidget(b)
         lay.addLayout(r)
-        self.out = QTextEdit()
-        self.out.setReadOnly(True)
-        self.out.setMaximumHeight(110)
-        self.out.setPlaceholderText("生成的卡密会显示在这里")
-        lay.addWidget(self.out)
         r = QHBoxLayout()
         r.addWidget(QLabel("已生成的卡（双击复制；可多选，Ctrl/Shift 连选）："))
         self.sel_all = QCheckBox("全选")
@@ -1654,7 +1893,7 @@ class Admin(QMainWindow):
 
     def gen(self):
         if not self.password.text():
-            self.out.setPlainText("先填后台密码。")
+            self.msg.setText("先填后台密码。")
             return
         tier = self.picker.tier()
         out = self.call("/admin/create", {"tier": tier, "count": self.count.value(), "note": self.note.text()})
@@ -1674,11 +1913,11 @@ class Admin(QMainWindow):
                         fh.write(f"{now} [{TIER_LABEL[tier]}] {k}\n")
             except Exception:
                 pass
-            self.out.setPlainText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡：\n" + "\n".join(keys)
-                                  + "\n\n点「一键复制全部新卡」复制发送。")
+            self.msg.setText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡，已进表格，点「一键复制全部新卡」复制发送。")
             self.refresh_main()
         else:
-            self.out.setPlainText(server_hint(out))
+            self.msg.setText(server_hint(out))
+            QMessageBox.warning(self, "生成失败", server_hint(out))
 
     def selected_keys(self):
         rows = sorted({idx.row() for idx in self.table.selectedIndexes()})
@@ -1826,5 +2065,7 @@ if __name__ == "__main__":
     app.setStyleSheet(GLASS_QSS)
     app.setWindowIcon(app_icon())
     w = Admin()
-    w.show()
+    splash = FatFishSplash()
+    splash.finished.connect(w.show)
+    splash.show()
     sys.exit(app.exec())
