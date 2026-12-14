@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v3.1（2027 新年皮肤：中国红+鎏金+深酒红自绘背景，红灯笼/梅花/烟花/2027；小肥鱼启动特效约5秒；标题栏深酒红；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.2（2027 新年皮肤；小肥鱼启动特效约5秒；主窗口无边框自绘深酒红标题栏，Win10 不再黑/白；弹窗系统标题栏套 immersive dark；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
 # 后台密码只存内存不落盘。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.1"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.2"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1534,10 +1534,10 @@ def apply_dark_titlebar(widget):
         pass
 
 class _TitleBarFilter(QObject):
-    """所有顶层窗口（主窗口/启动特效/弹窗/消息框）一显示就套深酒红标题栏。"""
+    """弹窗/消息框/启动特效一显示就套 immersive dark；主窗口无边框自绘标题栏，跳过。"""
     def eventFilter(self, obj, event):
         try:
-            if event.type() == QEvent.Show and obj.isWindow():
+            if event.type() == QEvent.Show and obj.isWindow() and not (obj.windowFlags() & Qt.FramelessWindowHint):
                 apply_dark_titlebar(obj)
         except Exception:
             pass
@@ -1726,11 +1726,84 @@ class ExtendDialog(QDialog):
     def tier(self):
         return self.picker.tier()
 
+class TitleBar(QWidget):
+    """主窗口自绘标题栏：深酒红渐变+鎏金细线，头像+标题，右上最小化/最大化/关闭；拖动移动、双击最大化/还原。"""
+    def __init__(self, win):
+        super().__init__(win)
+        self._win = win
+        self._drag_off = None
+        self.setFixedHeight(40)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 0, 0, 0)
+        lay.setSpacing(8)
+        icon = QLabel()
+        icon.setPixmap(app_icon().pixmap(24, 24))
+        icon.setFixedSize(24, 24)
+        lay.addWidget(icon)
+        title = QLabel(f"卡密后台 v{ADMIN_VERSION}")
+        title.setStyleSheet("color:#FFE9C4; font-size:14px; font-weight:bold; background:transparent;")
+        lay.addWidget(title)
+        lay.addStretch(1)
+        self.btn_min = self._btn("—", "minBtn", win.showMinimized)
+        self.btn_max = self._btn("▢", "maxBtn", self._toggle_max)
+        self.btn_close = self._btn("✕", "closeBtn", win.close)
+        for b in (self.btn_min, self.btn_max, self.btn_close):
+            lay.addWidget(b)
+        self.setStyleSheet("""
+            TitleBar QPushButton { background:transparent; border:none; color:#FFE9C4;
+                font-size:14px; min-width:46px; max-width:46px; min-height:40px; max-height:40px; padding:0; }
+            TitleBar QPushButton:hover { background:rgba(255,205,110,70); }
+            TitleBar QPushButton#closeBtn:hover { background:#E81123; color:#FFFFFF; }
+        """)
+    def _btn(self, text, name, fn):
+        b = QPushButton(text)
+        b.setObjectName(name)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.clicked.connect(fn)
+        return b
+    def _toggle_max(self):
+        if self._win.isMaximized():
+            self._win.showNormal()
+        else:
+            self._win.showMaximized()
+        self.sync_max_icon()
+    def sync_max_icon(self):
+        self.btn_max.setText("❐" if self._win.isMaximized() else "▢")
+    def paintEvent(self, _event):
+        pa = QPainter(self)
+        grad = QLinearGradient(0, 0, self.width(), 0)
+        grad.setColorAt(0, QColor(92, 14, 20))    # 深酒红
+        grad.setColorAt(0.55, QColor(140, 20, 28))  # 中国红
+        grad.setColorAt(1, QColor(92, 14, 20))
+        pa.fillRect(self.rect(), QBrush(grad))
+        pa.setPen(QPen(QColor(255, 205, 110), 1))  # 鎏金细线
+        pa.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and not self._win.isMaximized():
+            self._drag_off = event.globalPosition().toPoint() - self._win.frameGeometry().topLeft()
+        super().mousePressEvent(event)
+    def mouseMoveEvent(self, event):
+        if self._drag_off is not None and event.buttons() & Qt.LeftButton:
+            self._win.move(event.globalPosition().toPoint() - self._drag_off)
+        super().mouseMoveEvent(event)
+    def mouseReleaseEvent(self, event):
+        self._drag_off = None
+        super().mouseReleaseEvent(event)
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._toggle_max()
+        super().mouseDoubleClickEvent(event)
+
 class Admin(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
-        self.setWindowIcon(app_icon())
+        self.setWindowIcon(app_icon())  # 任务栏图标
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)  # 无边框，自绘标题栏（Win10 DWM 改不了色）
+        self.setMinimumSize(720, 520)
+        self._resize_edge = None
+        self._resize_geo = None
+        self._resize_pos = None
         self.last_keys = []
         self._syncing_sel = False
         self.resize(900, 680)
@@ -1815,12 +1888,74 @@ class Admin(QMainWindow):
         self.msg = QLabel("")
         self.msg.setObjectName("msg")
         lay.addWidget(self.msg)
-        self.setCentralWidget(w)
+        outer = QWidget()
+        olay = QVBoxLayout(outer)
+        olay.setContentsMargins(0, 0, 0, 0)
+        olay.setSpacing(0)
+        self.titlebar = TitleBar(self)
+        olay.addWidget(self.titlebar)
+        olay.addWidget(w, 1)
+        self.setCentralWidget(outer)
+        QApplication.instance().installEventFilter(self)  # 边缘拉伸缩放
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_main)
         self.timer.start(15000)
         self.refresh_main()
         QTimer.singleShot(1500, lambda: self.check_update(manual=False))
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.WindowStateChange and hasattr(self, "titlebar"):
+            self.titlebar.sync_max_icon()
+
+    def _edge_at(self, pos):
+        m, w, h = 6, self.width(), self.height()
+        e = ""
+        if pos.y() <= m: e += "t"
+        elif pos.y() >= h - m: e += "b"
+        if pos.x() <= m: e += "l"
+        elif pos.x() >= w - m: e += "r"
+        return e
+
+    def eventFilter(self, obj, event):
+        # 无边框窗口边缘拉伸：监听本窗口内所有控件的鼠标事件，靠边 6px 拖拽缩放
+        try:
+            t = event.type()
+            if t in (QEvent.MouseMove, QEvent.MouseButtonPress, QEvent.MouseButtonRelease) and self.isVisible() and not self.isMaximized() and getattr(obj, 'window', lambda: None)() is self:
+                gp = event.globalPosition().toPoint()
+                pos = self.mapFromGlobal(gp)
+                if t == QEvent.MouseButtonRelease:
+                    self._resize_edge = None
+                elif self._resize_edge and t == QEvent.MouseMove and event.buttons() & Qt.LeftButton:
+                    d = gp - self._resize_pos
+                    g = self._resize_geo
+                    x, y, w, h = g.x(), g.y(), g.width(), g.height()
+                    mw, mh = self.minimumWidth(), self.minimumHeight()
+                    if "r" in self._resize_edge: w = max(mw, w + d.x())
+                    if "b" in self._resize_edge: h = max(mh, h + d.y())
+                    if "l" in self._resize_edge:
+                        nw = max(mw, w - d.x()); x += w - nw; w = nw
+                    if "t" in self._resize_edge:
+                        nh = max(mh, h - d.y()); y += h - nh; h = nh
+                    self.setGeometry(x, y, w, h)
+                    return True
+                elif 0 <= pos.x() < self.width() and 0 <= pos.y() < self.height():
+                    edge = self._edge_at(pos)
+                    cursors = {"l": Qt.SizeHorCursor, "r": Qt.SizeHorCursor, "t": Qt.SizeVerCursor,
+                               "b": Qt.SizeVerCursor, "tl": Qt.SizeFDiagCursor, "br": Qt.SizeFDiagCursor,
+                               "tr": Qt.SizeBDiagCursor, "bl": Qt.SizeBDiagCursor}
+                    if edge in cursors:
+                        self.setCursor(cursors[edge])
+                        if t == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+                            self._resize_edge = edge
+                            self._resize_geo = self.geometry()
+                            self._resize_pos = gp
+                            return True
+                    else:
+                        self.unsetCursor()
+        except Exception:
+            pass
+        return super().eventFilter(obj, event)
 
     def check_update(self, manual=False):
         if getattr(self, "_checking", False):
