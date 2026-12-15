@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.7"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.8"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1483,6 +1483,8 @@ def fmt_remaining(st):
 def status_text(st):
     if not st:
         return "未知"
+    if st.get("banned"):
+        return "已封禁"
     if st.get("disabled"):
         return "已禁用"
     if st.get("expired"):
@@ -2091,6 +2093,7 @@ class Admin(QMainWindow):
         lay.addWidget(self.table)
         r = QHBoxLayout()
         for label, fn in [("禁用/启用选中", self.toggle_disable), ("续期选中", self.extend_key),
+                          ("减时间选中", self.reduce_key), ("封卡密/解封选中", self.toggle_ban),
                           ("强制解绑选中", self.reset_machine), ("删除选中", self.delete_key)]:
             b = QPushButton(label)
             if label == "删除选中":
@@ -2433,13 +2436,19 @@ class Admin(QMainWindow):
         tier_acts = {}
         for k, label, _d in TIERS:
             tier_acts[sub.addAction(label)] = k
+        sub_red = menu.addMenu("减时间（选段位）")
+        red_acts = {}
+        for k, label, _d in TIERS:
+            red_acts[sub_red.addAction(label if k != "forever" else "王者·永久（扣光·立即到期）")] = k
+        a_ban = menu.addAction("封卡密/解封")
         a_dis = menu.addAction("禁用/启用")
         a_unbind = menu.addAction("强制解绑")
         menu.addSeparator()
         a_del = menu.addAction("删除")
-        for a in (a_copy, a_copy_all, a_dis, a_unbind, a_del):
+        for a in (a_copy, a_copy_all, a_ban, a_dis, a_unbind, a_del):
             a.setEnabled(bool(keys))
         sub.setEnabled(bool(keys))
+        sub_red.setEnabled(bool(keys))
         act = menu.exec(self.table.viewport().mapToGlobal(pos))
         if act is None:
             return
@@ -2448,6 +2457,10 @@ class Admin(QMainWindow):
         elif act in tier_acts:
             tier = tier_acts[act]
             self._act_many("/admin/extend", {"tier": tier}, f"续期【{TIER_LABEL[tier]}】")
+        elif act in red_acts:
+            self._reduce(red_acts[act])
+        elif act is a_ban:
+            self.toggle_ban()
         elif act is a_dis:
             self.toggle_disable()
         elif act is a_unbind:
@@ -2508,6 +2521,45 @@ class Admin(QMainWindow):
 
     def toggle_disable(self):
         self._act_many("/admin/disable", {}, "禁用/启用")
+
+    def _has_permanent_selected(self):
+        rows = sorted({idx.row() for idx in self.table.selectedIndexes()})
+        return any((self.table.item(r, 6) and self.table.item(r, 6).text().strip() == "永久") for r in rows)
+
+    def _reduce(self, tier):
+        keys = self.selected_keys()
+        if not keys:
+            self.msg.setText("先在表格里选中卡（可点「全选」）")
+            return
+        extra = {"tier": tier}
+        warn = ""
+        if tier == "forever":
+            warn = "将扣光剩余时间，选中的卡立即到期锁定。"
+        if self._has_permanent_selected():
+            warn += "\n其中含永久卡：确认后永久卡按星耀·1年折算剩余再扣，转为有限卡。"
+            extra["confirm_permanent"] = True
+        if warn and QMessageBox.question(self, "减时间",
+                f"对选中的 {len(keys)} 张卡减【{TIER_LABEL[tier]}】？\n{warn}") != QMessageBox.Yes:
+            return
+        self._act_many("/admin/reduce", extra, f"减时间【{TIER_LABEL[tier]}】")
+
+    def reduce_key(self):
+        if not self.selected_keys():
+            self.msg.setText("先在表格里选中卡（可点「全选」）")
+            return
+        dlg = ExtendDialog(self)
+        dlg.setWindowTitle("减时间（选段位）")
+        if dlg.exec() == QDialog.Accepted:
+            self._reduce(dlg.tier())
+
+    def toggle_ban(self):
+        keys = self.selected_keys()
+        if not keys:
+            self.msg.setText("先在表格里选中卡（可点「全选」）")
+            return
+        if QMessageBox.question(self, "封卡密/解封",
+                f"封/解封选中的 {len(keys)} 张卡？\n已封禁的卡客户端验证直接拒绝（区别于禁用）；已封禁的再点即解封。") == QMessageBox.Yes:
+            self._act_many("/admin/ban", {}, "封卡密/解封")
 
     def extend_key(self):
         if not self.selected_keys():

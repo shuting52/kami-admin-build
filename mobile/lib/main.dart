@@ -18,7 +18,7 @@ const _red = Color(0xFFC81E1E); // 中国红
 const _gold = Color(0xFFD4AF37); // 鎏金
 const _cream = Color(0xFFFFE9C4); // 奶油金
 const _cardBg = Color(0x26FFE9C4);
-const _appVersion = '1.2.0'; // 本机版本，查 /app-version 比对
+const _appVersion = '1.3.0'; // 本机版本，查 /app-version 比对
 
 const tiers = <String, String>{
 'trial15': '青铜·15分钟试用（激活后15分钟到期）',
@@ -792,6 +792,39 @@ _actMany('/admin/extend', {'tier': tier}, '续期');
 }
 }
 
+Future<void> _reduce() async {
+if (_selected.isEmpty) { _say('先勾选卡密'); return; }
+var tier = 'month';
+final hasPerm = _selected.any((r) => r.st['permanent'] == true);
+final ok = await showDialog<bool>(
+context: context,
+builder: (_) => StatefulBuilder(
+builder: (ctx, setDlg) => AlertDialog(
+backgroundColor: _wine,
+title: const Text('减时间（选段位）', style: TextStyle(color: _cream)),
+content: Column(mainAxisSize: MainAxisSize.min, children: [
+DropdownButton<String>(
+value: tier, isExpanded: true, dropdownColor: _wine,
+style: const TextStyle(color: _cream),
+items: tiers.entries.map((e) => DropdownMenuItem(value: e.key,
+child: Text(e.key == 'forever' ? '王者·永久（扣光·立即到期）' : e.value))).toList(),
+onChanged: (v) => setDlg(() => tier = v ?? tier),
+),
+if (hasPerm) const Text('含永久卡：确认后按星耀·1年折算剩余再扣，转为有限卡。',
+style: TextStyle(color: _gold)),
+]),
+actions: [
+TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确定减时间')),
+],
+),
+),
+);
+if (ok == true) {
+_actMany('/admin/reduce', {'tier': tier, if (hasPerm) 'confirm_permanent': true}, '减时间');
+}
+}
+
 void _warn(String title, String body) {
 showDialog(
 context: context,
@@ -833,6 +866,7 @@ return '剩${(sec / 86400).ceil()}天';
 String _status(CardRow r) {
 final st = r.st;
 if (st.isEmpty) return '未刷新';
+if (st['banned'] == 1 || st['banned'] == true) return '已封禁';
 if (st['disabled'] == 1 || st['disabled'] == true) return '已禁用';
 final sec = _num(st['remaining_seconds'])?.toInt();
 if (st['permanent']!= true && sec!= null && sec <= 0) return '已到期';
@@ -1014,6 +1048,8 @@ _opBtn('复制选中',
 _opBtn('禁用/启用',
 () => _actMany('/admin/disable', {}, '禁用/启用')),
 _opBtn('续期', _extend),
+_opBtn('减时间', _reduce),
+_opBtn('封卡密/解封', () => _actMany('/admin/ban', {}, '封卡密/解封', confirm: true)),
 _opBtn(
 '强制解绑',
 () => _actMany('/admin/reset_machine', {}, '强制解绑',
