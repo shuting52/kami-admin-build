@@ -9,17 +9,161 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
-// 卡密后台手机版 v1.1.0：功能对齐桌面后台 v3.2
-// 科技版皮肤（深蓝+青+紫光晕）+ 小肥鱼启动特效
+// 卡密后台手机版 v1.4.2：功能对齐桌面后台
+// 统一主题（与混剪/桌面同一套）：科技深蓝 #050B1E→#0A1F44→#0E3A6E
+// 正交网格+光晕+粒子（去斜纹）；冰白 #F2F7FF/浅青/主蓝 #2563EB/青 #22D3EE；
+// 字体系统默认中文（不打包字体）；按钮胶囊高48、卡片圆角24、
+// 输入框圆角20高48、间距8。液态玻璃组件规格依据
+// liquidglass.onemorethink.dev/docs/action-button：material clear/tinted、
+// tint 0.6、高度 32/40/48/64、一行统一、间距8、胶囊、ActionButton 水滴。
 // API 对接现有 Worker，请求格式与桌面 admin.py 一致：
 // POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
 
-const _deepBlue = Color(0xFF050B1E); // 科技深蓝
-const _violet = Color(0xFF7C3AED); // 科技紫
-const _cyan = Color(0xFF22D3EE); // 科技青
-const _ice = Color(0xFFE6F4FF); // 冰白
-const _cardBg = Color(0x26E6F4FF);
-const _appVersion = '1.4.1'; // 本机版本，查 /app-version 比对
+// ---------- 设计令牌（与混剪/桌面统一） ----------
+const _deepBlue = Color(0xFF050B1E); // 科技深蓝·底
+const _midBlue = Color(0xFF0A1F44); // 科技深蓝·中
+const _bgBlue = Color(0xFF0E3A6E); // 科技深蓝·亮
+const _ice = Color(0xFFF2F7FF); // 冰白
+const _lightCyan = Color(0xFFA5F3FC); // 浅青
+const _primary = Color(0xFF2563EB); // 主蓝
+const _primaryTint60 = Color(0x992563EB); // 主蓝 tint 0.6
+const _cyan = Color(0xFF22D3EE); // 青
+const _cardBg = Color(0x26F2F7FF);
+const _appVersion = '1.4.2'; // 本机版本，查 /app-version 比对
+const _gap = 8.0; // 统一间距
+const _cardRadius = 24.0; // 卡片圆角
+const _inputRadius = 20.0; // 输入框圆角
+const _inputHeight = 48.0; // 输入框高
+const _lgTint = 0.6; // tinted 材质染色不透明度
+
+/// 液态玻璃材质：clear 清透（零染色）/ tinted 染色（tint 0.6）
+enum GlassMaterial { clear, tinted }
+
+/// 按钮高度档：sm32 / md40 / lg48（默认）/ xl64
+enum GlassSize {
+  sm(32),
+  md(40),
+  lg(48),
+  xl(64);
+
+  const GlassSize(this.height);
+  final double height;
+}
+
+/// 全局主题：系统默认中文字体（不设 fontFamily），组件尺寸全站统一。
+ThemeData _appTheme() {
+  const capsule = StadiumBorder(); // 胶囊
+  return ThemeData(
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: _deepBlue,
+    colorScheme: const ColorScheme.dark(
+      primary: _primary,
+      secondary: _cyan,
+      surface: _midBlue,
+      onSurface: _ice,
+    ),
+    useMaterial3: true,
+    textTheme: const TextTheme(
+      titleLarge: TextStyle(color: _ice, fontSize: 20, fontWeight: FontWeight.bold),
+      titleMedium: TextStyle(color: _ice, fontSize: 16, fontWeight: FontWeight.w600),
+      bodyMedium: TextStyle(color: _ice, fontSize: 15),
+      bodySmall: TextStyle(color: _lightCyan, fontSize: 13),
+    ),
+    iconTheme: const IconThemeData(color: _ice),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: _primaryTint60, // tinted tint0.6
+        foregroundColor: _ice,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: capsule,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.transparent, // clear
+        foregroundColor: _ice,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        side: BorderSide(color: _cyan.withValues(alpha: 0.55)),
+        shape: capsule,
+        textStyle: const TextStyle(fontSize: 15),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: _lightCyan,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: capsule,
+        textStyle: const TextStyle(fontSize: 15),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.transparent,
+      isDense: true,
+      labelStyle: const TextStyle(color: _lightCyan, fontSize: 15),
+      hintStyle: const TextStyle(color: _lightCyan, fontSize: 15),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(_inputRadius),
+        borderSide: BorderSide(color: _cyan.withValues(alpha: 0.55)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(_inputRadius),
+        borderSide: const BorderSide(color: _cyan, width: 1.6),
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: Colors.transparent,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_cardRadius),
+        side: BorderSide(color: _cyan.withValues(alpha: 0.55)),
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+          (st) => st.contains(WidgetState.selected) ? _primary : Colors.transparent),
+      checkColor: const WidgetStatePropertyAll(_ice),
+      side: const BorderSide(color: _cyan),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: _cyan,
+      linearTrackColor: _cardBg,
+    ),
+    dividerTheme: DividerThemeData(color: _cyan.withValues(alpha: 0.35)),
+  );
+}
+
+/// 输入框装饰：圆角20、高48（isDense+纵向padding14+字号15），标签不浮动。
+InputDecoration _inputDec(String label) => InputDecoration(
+      labelText: label,
+      floatingLabelBehavior: FloatingLabelBehavior.never,
+      labelStyle: const TextStyle(color: _lightCyan, fontSize: 15),
+      filled: true,
+      fillColor: Colors.transparent, // clear：玻璃下透背景
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(_inputRadius),
+        borderSide: BorderSide(color: _cyan.withValues(alpha: 0.55)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(_inputRadius),
+        borderSide: const BorderSide(color: _cyan, width: 1.6),
+      ),
+    );
+
+/// 输入框外壳：定高48 + 液态玻璃圆角20
+Widget _glassInput(Widget child) => SizedBox(
+      height: _inputHeight,
+      child: LiquidGlass(radius: _inputRadius, child: child),
+    );
 
 const tiers = <String, String>{
 'trial15': '青铜·15分钟试用（激活后15分钟到期）',
@@ -54,13 +198,7 @@ Widget build(BuildContext context) {
 return MaterialApp(
 title: '卡密后台',
 debugShowCheckedModeBanner: false,
-theme: ThemeData(
-brightness: Brightness.dark,
-scaffoldBackgroundColor: _deepBlue,
-colorScheme: const ColorScheme.dark(
-primary: _cyan, secondary: _violet, surface: _deepBlue),
-useMaterial3: true,
-),
+theme: _appTheme(),
 home: const SplashPage(),
 );
 }
@@ -119,7 +257,7 @@ letterSpacing: 4)),
 const Align(
 alignment: Alignment(0, 0.78),
 child: Text('点任意处跳过',
-style: TextStyle(color: Color(0x99E6F4FF), fontSize: 13)),
+style: TextStyle(color: Color(0x99F2F7FF), fontSize: 13)),
 ),
 ]),
 ),
@@ -269,10 +407,10 @@ bool shouldRepaint(FatFishPainter old) => old.t!= t;
 // main.dart 做不了真位移。故按备选走 CustomPainter 边缘位移近似：
 // 以圆角矩形 SDF 同心内缩描边模拟折射带，强度剖面用 circleMap
 // profile=sqrt(1-(d/33.6)^2)（边缘最强、向内33.6px衰减到0），
-// 描边颜色取冰白→青→紫的背景色阶模拟被弯折的背景，紫/青双边错位
+// 描边颜色取冰白→浅青→青→主蓝的背景色阶模拟被弯折的背景，主蓝/青双边错位
 // 模拟色散，左上边缘镜面高光峰值0.8。vibrancy 是真做：BackdropFilter
 // 套饱和度1.5色彩矩阵；模糊0=不做模糊、清透不磨砂。
-const _lgRadius = 24.0;
+// 默认圆角 = 卡片圆角24（_cardRadius），按钮胶囊=高/2，输入框20
 const _lgRefractHeight = 33.6; // 折射带深度(px)
 const _lgRefractAmount = 67.2; // 折射强度(boli标度，映射到边缘带峰值不透明度)
 const _lgHighlight = 0.8; // 边缘镜面高光峰值
@@ -286,12 +424,21 @@ const _lgSaturate = ColorFilter.matrix(<double>[
 ]);
 
 class LiquidGlass extends StatelessWidget {
-  const LiquidGlass({super.key, required this.child});
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    this.material = GlassMaterial.clear,
+    this.tintColor = _primary,
+    this.radius = _cardRadius,
+  });
   final Widget child;
+  final GlassMaterial material; // clear 清透 / tinted 染色 tint0.6
+  final Color tintColor;
+  final double radius; // 卡片24 / 输入框20 / 胶囊=高/2
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(_lgRadius),
+      borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
         // vibrancy1.5真饱和 + 模糊0（sigma0清透不磨砂）
         filter: ui.ImageFilter.compose(
@@ -299,10 +446,17 @@ class LiquidGlass extends StatelessWidget {
           inner: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
         ),
         child: Stack(children: [
+          // tinted：tintColor 以 0.6 不透明度染色；clear：零染色透背景
+          if (material == GlassMaterial.tinted)
+            Positioned.fill(
+              child: ColoredBox(
+                  color: tintColor.withValues(alpha: _lgTint)),
+            ),
           child,
           Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(painter: _LiquidGlassPainter()),
+              child: CustomPaint(
+                  painter: _LiquidGlassPainter(radius: radius)),
             ),
           ),
         ]),
@@ -312,11 +466,13 @@ class LiquidGlass extends StatelessWidget {
 }
 
 class _LiquidGlassPainter extends CustomPainter {
+  const _LiquidGlassPainter({this.radius = _cardRadius});
+  final double radius;
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final rrect =
-        RRect.fromRectAndRadius(rect, const Radius.circular(_lgRadius));
+        RRect.fromRectAndRadius(rect, Radius.circular(radius));
     canvas.save();
     canvas.clipRRect(rrect);
     // 零底色：不铺底，只画折射边缘带
@@ -332,7 +488,7 @@ class _LiquidGlassPainter extends CustomPainter {
       if (profile <= 0.01) continue;
       final inset = rect.deflate(d);
       final rr = RRect.fromRectAndRadius(
-          inset, Radius.circular(math.max(0.0, _lgRadius - d)));
+          inset, Radius.circular(math.max(0.0, radius - d)));
       canvas.drawRRect(
         rr,
         Paint()
@@ -344,8 +500,8 @@ class _LiquidGlassPainter extends CustomPainter {
             colors: [
               _ice.withValues(alpha: peak * profile),
               _cyan.withValues(alpha: peak * 0.85 * profile),
-              const Color(0xFF8B5CF6).withValues(alpha: peak * 0.7 * profile),
-              _violet.withValues(alpha: peak * 0.55 * profile),
+              _primary.withValues(alpha: peak * 0.7 * profile),
+              _bgBlue.withValues(alpha: peak * 0.55 * profile),
             ],
             stops: const [0, 0.35, 0.7, 1],
           ).createShader(rect),
@@ -368,7 +524,7 @@ class _LiquidGlassPainter extends CustomPainter {
     canvas.restore();
     // 色散：紫边向左上错位、青边向右下错位（内缩1px保证在裁剪内可见）
     final inner = RRect.fromRectAndRadius(
-        rect.deflate(1.1), const Radius.circular(_lgRadius - 1.1));
+        rect.deflate(1.1), const Radius.circular(math.max(0.0, radius - 1.1)));
     canvas.save();
     canvas.clipRRect(rrect);
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width / 2, size.height));
@@ -377,7 +533,7 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0xB38B5CF6),
+        ..color = const Color(0xB32563EB), // 色散·主蓝边
     );
     canvas.restore();
     canvas.save();
@@ -389,13 +545,13 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0x9933C8FF),
+        ..color = const Color(0x9922D3EE), // 色散·青边
     );
     canvas.restore();
     // 边缘镜面高光：左上峰值0.8→右下衰减到近0（45°光向）
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-          rect.deflate(0.7), const Radius.circular(_lgRadius - 0.7)),
+          rect.deflate(0.7), const Radius.circular(math.max(0.0, radius - 0.7))),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4
@@ -413,7 +569,357 @@ class _LiquidGlassPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LiquidGlassPainter old) => false;
+  bool shouldRepaint(_LiquidGlassPainter old) => old.radius != radius;
+}
+
+
+// ---------- 液态玻璃按钮组件（action-button 规格） ----------
+// material clear/tinted（tint0.6）、高度 32/40/48/64、胶囊、一行统一、间距8。
+
+/// 普通玻璃按钮（即时动作）：胶囊，默认 lg 高48。
+class GlassButton extends StatelessWidget {
+  const GlassButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.material = GlassMaterial.clear,
+    this.size = GlassSize.lg,
+    this.expand = false,
+    this.tintColor = _primary,
+    this.fontSize,
+  });
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final GlassMaterial material;
+  final GlassSize size;
+  final bool expand;
+  final Color tintColor;
+  final double? fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = size.height;
+    final fs = fontSize ??
+        switch (size) {
+          GlassSize.sm => 13.0,
+          GlassSize.md => 14.0,
+          GlassSize.lg => 16.0,
+          GlassSize.xl => 18.0,
+        };
+    return SizedBox(
+      height: h,
+      width: expand ? double.infinity : null,
+      child: Opacity(
+        opacity: onPressed == null ? 0.45 : 1,
+        child: LiquidGlass(
+          material: material,
+          tintColor: tintColor,
+          radius: h / 2, // 胶囊
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const StadiumBorder(),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                    horizontal: size == GlassSize.sm ? 12 : 16),
+                child: Row(
+                  mainAxisSize:
+                      expand ? MainAxisSize.max : MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, color: _ice, size: h * 0.42),
+                      const SizedBox(width: _gap),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _ice,
+                          fontSize: fs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 圆形玻璃图标按钮（标题栏用，默认 md 高40）。
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.size = GlassSize.md,
+    this.material = GlassMaterial.clear,
+  });
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final GlassSize size;
+  final GlassMaterial material;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = size.height;
+    final btn = SizedBox(
+      width: h,
+      height: h,
+      child: Opacity(
+        opacity: onPressed == null ? 0.45 : 1,
+        child: LiquidGlass(
+          material: material,
+          radius: h / 2,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPressed,
+              customBorder: const CircleBorder(),
+              child: Icon(icon, color: _ice, size: h * 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+enum _ActionState { idle, pending, success, error }
+
+/// ActionButton 水滴：一屏一个异步提交动作。
+/// idle 箭头水滴与主体分离（间距8）；按下水滴经黏桥融进主体；
+/// pending 标签变 pendingLabel + 转圈；success 标签变 successLabel + 对勾，
+/// 玻璃微胀一下并停留合并（resetAfter 到期才重新分离，null=一直停留）；
+/// error 水滴重新分离，标签变 errorLabel 直到下一次按下。
+/// Flutter 无 gooey/metaball 着色器，水滴融合为近似：水滴宽度+间距
+/// 动画收缩、黏桥高度按 sin 曲线先胀后收，液态玻璃本体仍是近似折射。
+class GlassActionButton extends StatefulWidget {
+  const GlassActionButton({
+    super.key,
+    required this.label,
+    required this.onAction,
+    this.pendingLabel,
+    this.successLabel,
+    this.errorLabel,
+    this.material = GlassMaterial.tinted,
+    this.size = GlassSize.lg,
+    this.expand = true,
+    this.enabled = true,
+    this.resetAfter,
+  });
+  final String label;
+  final Future<void> Function() onAction;
+  final String? pendingLabel;
+  final String? successLabel;
+  final String? errorLabel;
+  final GlassMaterial material;
+  final GlassSize size;
+  final bool expand;
+  final bool enabled;
+  final Duration? resetAfter;
+
+  @override
+  State<GlassActionButton> createState() => _GlassActionButtonState();
+}
+
+class _GlassActionButtonState extends State<GlassActionButton>
+    with TickerProviderStateMixin {
+  _ActionState _state = _ActionState.idle;
+  Timer? _resetTimer;
+  late final AnimationController _merge = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 450));
+  late final AnimationController _swell = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 320));
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    _merge.dispose();
+    _swell.dispose();
+    super.dispose();
+  }
+
+  Future<void> _press() async {
+    if (!widget.enabled || _state == _ActionState.pending) return;
+    _resetTimer?.cancel();
+    setState(() => _state = _ActionState.pending);
+    _merge.forward(); // 水滴融进主体
+    try {
+      await widget.onAction();
+      if (!mounted) return;
+      setState(() => _state = _ActionState.success);
+      // 成功微胀：胀起后松开
+      await _swell.forward();
+      if (mounted) _swell.reverse();
+      final reset = widget.resetAfter;
+      if (reset != null && mounted) {
+        _resetTimer = Timer(reset, () {
+          if (!mounted) return;
+          setState(() => _state = _ActionState.idle);
+          _merge.reverse(); // 水滴重新分离
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _state = _ActionState.error);
+      _merge.reverse(); // 失败：水滴分离回去
+    }
+  }
+
+  String get _label => switch (_state) {
+        _ActionState.pending => widget.pendingLabel ?? widget.label,
+        _ActionState.success => widget.successLabel ?? widget.label,
+        _ActionState.error => widget.errorLabel ?? widget.label,
+        _ActionState.idle => widget.label,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.size.height;
+    return Semantics(
+      button: true,
+      label: _label,
+      child: AnimatedBuilder(
+        animation: Listenable.merge([_merge, _swell]),
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(_merge.value);
+          final dropletW = h * (1 - t);
+          final gapW = _gap * (1 - t);
+          final scale = 1 + 0.03 * Curves.easeOut.transform(_swell.value);
+          final dim = !widget.enabled && _state == _ActionState.idle;
+          return Opacity(
+            opacity: dim ? 0.45 : 1,
+            child: Transform.scale(
+              scale: scale,
+              child: SizedBox(
+                height: h,
+                width: widget.expand ? double.infinity : null,
+                child: Row(children: [
+                  Expanded(
+                    child: LiquidGlass(
+                      material: widget.material,
+                      radius: h / 2, // 胶囊
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _press,
+                          customBorder: const StadiumBorder(),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                child: AnimatedSwitcher(
+                                  duration:
+                                      const Duration(milliseconds: 200),
+                                  child: Text(
+                                    _label,
+                                    key: ValueKey(_label),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: _ice,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (_state == _ActionState.pending) ...[
+                                const SizedBox(width: _gap),
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: _ice),
+                                ),
+                              ],
+                              if (_state == _ActionState.success) ...[
+                                const SizedBox(width: _gap),
+                                const Icon(Icons.check,
+                                    color: _ice, size: 20),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (dropletW > 0.5) ...[
+                    // 黏桥：融合中途先胀后收（gooey 近似）
+                    SizedBox(
+                      width: gapW,
+                      height: h,
+                      child: CustomPaint(
+                          painter: _BridgePainter(t: t, height: h)),
+                    ),
+                    SizedBox(
+                      width: dropletW,
+                      height: h,
+                      child: LiquidGlass(
+                        material: widget.material,
+                        radius: h / 2, // 水滴圆
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _press,
+                            customBorder: const CircleBorder(),
+                            child: Opacity(
+                              opacity: (1 - t).clamp(0.0, 1.0),
+                              child: Icon(Icons.arrow_forward,
+                                  color: _ice, size: h * 0.45),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 水滴融合黏桥：高度随融合进度 sin 曲线胀缩，颜色主蓝 tint0.6。
+class _BridgePainter extends CustomPainter {
+  const _BridgePainter({required this.t, required this.height});
+  final double t;
+  final double height;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t <= 0 || t >= 1 || size.width <= 0) return;
+    final bh = height * (0.3 + 0.45 * math.sin(t * math.pi));
+    final rect = Rect.fromCenter(
+        center: Offset(size.width / 2, height / 2),
+        width: size.width + 2,
+        height: bh);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(bh / 2)),
+      Paint()..color = _primaryTint60,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BridgePainter old) =>
+      old.t != t || old.height != height;
 }
 
 // ---------- 科技版背景 ----------
@@ -439,17 +945,17 @@ canvas.drawRect(
 rect,
 Paint()
 ..shader = const LinearGradient(
-begin: Alignment.topLeft,
-end: Alignment.bottomRight,
-colors: [Color(0xFF050B1E), Color(0xFF0A1F44), Color(0xFF0E3A6E)],
+begin: Alignment.topCenter,
+end: Alignment.bottomCenter,
+colors: [_deepBlue, _midBlue, _bgBlue],
 stops: [0, 0.52, 1],
 ).createShader(rect));
-// 青/紫光晕（给折射边缘带提供可弯折的色阶）
+// 青/主蓝光晕（给折射边缘带提供可弯折的色阶）
 for (final blob in <(Offset, double, Color)>[
 (Offset(size.width * 0.88, size.height * 0.12), size.width * 0.55, _cyan),
-(Offset(size.width * 0.04, size.height * 0.44), size.width * 0.48, _violet),
-(Offset(size.width * 0.80, size.height * 0.82), size.width * 0.52, const Color(0xFF2563EB)),
-(Offset(size.width * 0.16, size.height * 0.92), size.width * 0.42, _cyan),
+(Offset(size.width * 0.04, size.height * 0.44), size.width * 0.48, _primary),
+(Offset(size.width * 0.80, size.height * 0.82), size.width * 0.52, _primary),
+(Offset(size.width * 0.16, size.height * 0.92), size.width * 0.42, _lightCyan),
 ]) {
 canvas.drawCircle(
 blob.$1,
@@ -460,14 +966,14 @@ blob.$3.withValues(alpha: 0.30),
 Colors.transparent,
 ]).createShader(Rect.fromCircle(center: blob.$1, radius: blob.$2)));
 }
-// 网格线（淡青，不抢字）
+// 正交网格线（淡青，不抢字；无斜纹）
 final grid = Paint()
 ..color = _cyan.withValues(alpha: 0.06)
 ..strokeWidth = 1;
-for (var x = 0.0; x <= size.width; x += 36) {
+for (var x = 0.0; x <= size.width; x += 32) {
 canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
 }
-for (var y = 0.0; y <= size.height; y += 36) {
+for (var y = 0.0; y <= size.height; y += 32) {
 canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
 }
 // 无斜线纹样：只留渐变+正交网格+光晕+粒子点
@@ -478,7 +984,7 @@ for (var i = 0; i < 46; i++)
 Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height),
 ];
 for (var i = 0; i < nodes.length; i++) {
-final c = i % 5 == 0 ? _violet : (i % 3 == 0 ? _ice : _cyan);
+final c = i % 5 == 0 ? _primary : (i % 3 == 0 ? _ice : _cyan);
 canvas.drawCircle(nodes[i], 5.5,
 Paint()..color = c.withValues(alpha: 0.16));
 canvas.drawCircle(nodes[i], 1.6 + (i % 3) * 0.7,
@@ -616,7 +1122,8 @@ return;
 final go = await showDialog<bool>(
 context: context,
 builder: (ctx) => AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: Text('发现新版 v$latest',
 style: const TextStyle(color: _ice)),
 content: Text('当前 v$_appVersion\n$notes',
@@ -624,10 +1131,8 @@ style: const TextStyle(color: _ice)),
 actions: [
 TextButton(onPressed: () => Navigator.pop(ctx, false),
 child: const Text('稍后', style: TextStyle(color: _ice))),
-ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-style: ElevatedButton.styleFrom(backgroundColor: _violet),
-child: const Text('立即更新',
-style: TextStyle(color: _ice))),
+FilledButton(onPressed: () => Navigator.pop(ctx, true),
+child: const Text('立即更新')),
 ],
 ),
 );
@@ -647,13 +1152,14 @@ barrierDismissible: false,
 builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
 setDlg = setState;
 return AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: const Text('软件更新', style: TextStyle(color: _ice)),
 content: Column(mainAxisSize: MainAxisSize.min, children: [
 LinearProgressIndicator(
 value: progress > 0 ? progress : null,
 color: _cyan, backgroundColor: _cardBg),
-const SizedBox(height: 12),
+const SizedBox(height: _gap),
 Text(status, style: const TextStyle(color: _ice)),
 ]),
 );
@@ -730,15 +1236,15 @@ _msg = '状态已刷新 ${DateTime.now().toString().substring(11, 19)}，共 ${_
 });
 }
 
-Future<void> _gen() async {
+Future<bool> _gen() async {
 if (_password.text.isEmpty) {
 _say('先填后台密码。');
-return;
+return false;
 }
 final count = int.tryParse(_count.text.trim())?? 0;
 if (count < 1 || count > 1000) {
 _say('生成数量须为 1–1000 的整数');
-return;
+return false;
 }
 setState(() => _busy = true);
 final out = await _call(
@@ -747,7 +1253,7 @@ setState(() => _busy = false);
 if (out['ok']!= true) {
 _say(_hint(out));
 _warn('生成失败', _hint(out));
-return;
+return false;
 }
 final rawKeys = out['keys'];
 final keys = rawKeys is List ? rawKeys.map((e) => '$e').toList() : <String>[];
@@ -761,6 +1267,7 @@ _msg = '已生成 ${keys.length} 张卡，点「复制全部新卡」发给买�
 });
 await _saveHist();
 _refresh();
+return true;
 }
 
 List<CardRow> get _selected => _rows.where((r) => r.selected).toList();
@@ -776,7 +1283,8 @@ if (confirm) {
 final ok = await showDialog<bool>(
 context: context,
 builder: (_) => AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: Text('$verb卡密', style: const TextStyle(color: _ice)),
 content: Text(
 '确定$verb选中的 ${sel.length} 张卡？${verb == '删除'? '\n删除后立即失效且不可恢复。': ''}',
@@ -825,12 +1333,13 @@ final ok = await showDialog<bool>(
 context: context,
 builder: (_) => StatefulBuilder(
 builder: (ctx, setDlg) => AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: const Text('续期', style: TextStyle(color: _ice)),
 content: DropdownButton<String>(
 value: tier,
 isExpanded: true,
-dropdownColor: _deepBlue,
+dropdownColor: _midBlue,
 style: const TextStyle(color: _ice),
 items: tiers.entries
 .map((e) =>
@@ -862,11 +1371,12 @@ final ok = await showDialog<bool>(
 context: context,
 builder: (_) => StatefulBuilder(
 builder: (ctx, setDlg) => AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: const Text('减时间（选段位）', style: TextStyle(color: _ice)),
 content: Column(mainAxisSize: MainAxisSize.min, children: [
 DropdownButton<String>(
-value: tier, isExpanded: true, dropdownColor: _deepBlue,
+value: tier, isExpanded: true, dropdownColor: _midBlue,
 style: const TextStyle(color: _ice),
 items: tiers.entries.map((e) => DropdownMenuItem(value: e.key,
 child: Text(e.key == 'forever' ? '王者·永久（扣光·立即到期）' : e.value))).toList(),
@@ -891,7 +1401,8 @@ void _warn(String title, String body) {
 showDialog(
 context: context,
 builder: (_) => AlertDialog(
-backgroundColor: _deepBlue,
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: Text(title, style: const TextStyle(color: _ice)),
 content: Text(body, style: const TextStyle(color: _ice)),
 actions: [
@@ -945,19 +1456,6 @@ final d = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
 return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 
-InputDecoration _dec(String label) => InputDecoration(
-labelText: label,
-labelStyle: const TextStyle(color: _ice),
-filled: true,
-fillColor: Colors.transparent, // 零底色：玻璃下透背景
-enabledBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(24),
-borderSide: const BorderSide(color: _cyan)),
-focusedBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(24),
-borderSide: const BorderSide(color: _cyan, width: 2)),
-);
-
 @override
 Widget build(BuildContext context) {
 final selCount = _rows.where((r) => r.selected).length;
@@ -966,204 +1464,219 @@ body: Stack(children: [
 const Positioned.fill(child: TechBg()),
 SafeArea(
 child: Column(children: [
-// 标题栏（深蓝+青线，跟皮肤一体）
+// 标题栏：高64（xl档），深蓝渐变+青线，图标按钮 md40 圆玻璃、间距8
 Container(
-padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-decoration: const BoxDecoration(
-gradient: LinearGradient(colors: [_deepBlue, Color(0xFF0A1F44), _deepBlue]),
-border: Border(bottom: BorderSide(color: _cyan)),
+height: GlassSize.xl.height,
+padding: const EdgeInsets.symmetric(horizontal: 16),
+decoration: BoxDecoration(
+gradient: const LinearGradient(
+colors: [_deepBlue, _midBlue, _deepBlue]),
+border: Border(
+bottom: BorderSide(color: _cyan.withValues(alpha: 0.6))),
 ),
 child: Row(children: [
 ClipRRect(
-borderRadius: BorderRadius.circular(6),
+borderRadius: BorderRadius.circular(8),
 child: Image.asset('assets/app_icon.png',
-width: 30, height: 30,
-errorBuilder: (_, __, ___) => const Icon(Icons.key, color: _cyan, size: 30)),
+width: 32, height: 32,
+errorBuilder: (_, __, ___) =>
+const Icon(Icons.key, color: _cyan, size: 32)),
 ),
-const SizedBox(width: 10),
+const SizedBox(width: _gap),
 const Text('卡密后台 v$_appVersion',
 style: TextStyle(
 color: _ice,
 fontSize: 18,
 fontWeight: FontWeight.bold)),
 const Spacer(),
-IconButton(
-icon: const Icon(Icons.system_update, color: _ice),
+GlassIconButton(
+icon: Icons.system_update,
 tooltip: '检查更新',
-onPressed: _busy? null: () => _checkUpdate(true),
+onPressed: _busy ? null : () => _checkUpdate(true),
 ),
-IconButton(
-icon: const Icon(Icons.refresh, color: _ice),
+const SizedBox(width: _gap),
+GlassIconButton(
+icon: Icons.refresh,
 tooltip: '刷新',
-onPressed: _busy? null: _refresh,
+onPressed: _busy ? null : _refresh,
 ),
 ]),
 ),
 Expanded(
 child: ListView(
-padding: const EdgeInsets.all(14),
+padding: const EdgeInsets.all(16),
 children: [
-LiquidGlass(child: TextField(
+_glassInput(TextField(
 controller: _server,
-style: const TextStyle(color: _ice),
-decoration: _dec('云验证服务器地址'),
+style: const TextStyle(color: _ice, fontSize: 15),
+cursorColor: _cyan,
+decoration: _inputDec('云验证服务器地址'),
 )),
-const SizedBox(height: 10),
-LiquidGlass(child: TextField(
+const SizedBox(height: _gap),
+_glassInput(TextField(
 controller: _password,
-obscureText:!_showPw,
-style: const TextStyle(color: _ice),
-decoration: _dec('后台密码（只存内存，不落盘）').copyWith(
+obscureText: !_showPw,
+style: const TextStyle(color: _ice, fontSize: 15),
+cursorColor: _cyan,
+decoration: _inputDec('后台密码（只存内存，不落盘）').copyWith(
 suffixIcon: IconButton(
 icon: Icon(
-_showPw
-? Icons.visibility_off
-: Icons.visibility,
-color: _ice),
-onPressed: () =>
-setState(() => _showPw =!_showPw),
+_showPw ? Icons.visibility_off : Icons.visibility,
+color: _lightCyan),
+onPressed: () => setState(() => _showPw = !_showPw),
 ),
 ),
 )),
-const SizedBox(height: 10),
-LiquidGlass(child: DropdownButtonFormField<String>(
+const SizedBox(height: _gap),
+_glassInput(DropdownButtonFormField<String>(
 value: _tier,
-dropdownColor: _deepBlue,
-style: const TextStyle(color: _ice),
-decoration: _dec('选择时长档位'),
+isExpanded: true,
+dropdownColor: _midBlue,
+iconEnabledColor: _cyan,
+style: const TextStyle(color: _ice, fontSize: 15),
+decoration: _inputDec('选择时长档位'),
 items: tiers.entries
-.map((e) => DropdownMenuItem(
-value: e.key, child: Text(e.value)))
+.map((e) =>
+DropdownMenuItem(value: e.key, child: Text(e.value)))
 .toList(),
-onChanged: (v) => setState(() => _tier = v?? _tier),
+onChanged: (v) => setState(() => _tier = v ?? _tier),
 )),
-const SizedBox(height: 10),
+const SizedBox(height: _gap),
 Row(children: [
 Expanded(
 flex: 1,
-child: LiquidGlass(child: TextField(
+child: _glassInput(TextField(
 controller: _count,
 keyboardType: TextInputType.number,
-style: const TextStyle(color: _ice),
-decoration: _dec('生成数量'),
+style: const TextStyle(color: _ice, fontSize: 15),
+cursorColor: _cyan,
+decoration: _inputDec('生成数量'),
 )),
 ),
-const SizedBox(width: 10),
+const SizedBox(width: _gap),
 Expanded(
 flex: 2,
-child: LiquidGlass(child: TextField(
+child: _glassInput(TextField(
 controller: _note,
-style: const TextStyle(color: _ice),
-decoration: _dec('备注（可选）'),
+style: const TextStyle(color: _ice, fontSize: 15),
+cursorColor: _cyan,
+decoration: _inputDec('备注（可选）'),
 )),
 ),
 ]),
-const SizedBox(height: 12),
-SizedBox(width: double.infinity, child: LiquidGlass(child: FilledButton(
-style: FilledButton.styleFrom(
-backgroundColor: Colors.transparent, // 零底色
-shadowColor: Colors.transparent,
-elevation: 0,
-foregroundColor: _ice,
-padding: const EdgeInsets.symmetric(vertical: 14),
-side: const BorderSide(color: _cyan),
-shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(24)),
+const SizedBox(height: 16),
+// 主动作：一屏一个 ActionButton 水滴，tinted tint0.6、胶囊高48；
+// 成功停留2秒后水滴重新分离，可连续生成下一批
+GlassActionButton(
+label: '生成卡密',
+pendingLabel: '生成中…',
+successLabel: '已生成',
+errorLabel: '生成失败·点重试',
+material: GlassMaterial.tinted,
+size: GlassSize.lg,
+enabled: !_busy,
+resetAfter: const Duration(seconds: 2),
+onAction: () async {
+if (!await _gen()) throw StateError('gen failed');
+},
 ),
-onPressed: _busy? null: _gen,
-child: const Text('生成卡密',
-style: TextStyle(
-fontSize: 17, fontWeight: FontWeight.bold)),
-))),
-const SizedBox(height: 8),
-SizedBox(width: double.infinity, child: LiquidGlass(child: OutlinedButton(
-style: OutlinedButton.styleFrom(
-backgroundColor: Colors.transparent, // 零底色
-foregroundColor: _ice,
-side: const BorderSide(color: _cyan),
-shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(24))),
+const SizedBox(height: _gap),
+GlassButton(
+label: '一键复制全部新卡',
+icon: Icons.content_copy,
+material: GlassMaterial.clear,
+size: GlassSize.lg,
+expand: true,
 onPressed: () => _copy(_lastKeys, '全部新卡'),
-child: const Text('一键复制全部新卡'),
-))),
+),
 if (_msg.isNotEmpty)
 Padding(
-padding: const EdgeInsets.symmetric(vertical: 8),
+padding: const EdgeInsets.only(top: _gap),
 child: Text(_msg,
-style: const TextStyle(color: _cyan)),
+style: const TextStyle(color: _lightCyan, fontSize: 14)),
 ),
-// 批量操作栏
-Row(children: [
+const SizedBox(height: 16),
+// 批量操作栏：全选行高40
+SizedBox(
+height: GlassSize.md.height,
+child: Row(children: [
 Checkbox(
-value: _rows.isNotEmpty &&
-_rows.every((r) => r.selected),
-activeColor: _violet,
-checkColor: _ice,
-side: const BorderSide(color: _cyan),
+value: _rows.isNotEmpty && _rows.every((r) => r.selected),
 onChanged: (v) => setState(() {
 for (final r in _rows) {
-r.selected = v?? false;
+r.selected = v ?? false;
 }
 }),
 ),
 Text('全选 已选 $selCount 张 / 共 ${_rows.length} 张',
-style: const TextStyle(color: _ice)),
+style: const TextStyle(color: _ice, fontSize: 15)),
 ]),
-Wrap(spacing: 8, runSpacing: 8, children: [
+),
+const SizedBox(height: _gap),
+// 批量按钮：一行统一 md40 胶囊、等宽、间距8（4+3，末格留空保等宽）
+Row(children: [
 _opBtn('复制选中',
 () => _copy(_selected.where((r) => !r.key.startsWith('****')).map((r) => r.key).toList(), '选中')),
+const SizedBox(width: _gap),
 _opBtn('禁用/启用',
 () => _actMany('/admin/disable', {}, '禁用/启用')),
+const SizedBox(width: _gap),
 _opBtn('续期', _extend),
+const SizedBox(width: _gap),
 _opBtn('减时间', _reduce),
-_opBtn('封卡密/解封', () => _actMany('/admin/ban', {}, '封卡密/解封', confirm: true)),
-_opBtn(
-'强制解绑',
-() => _actMany('/admin/reset_machine', {}, '强制解绑',
-confirm: true)),
-_opBtn(
-'删除',
-() => _actMany('/admin/delete', {}, '删除',
-confirm: true)),
 ]),
-const SizedBox(height: 12),
-if (_busy) const LinearProgressIndicator(color: _cyan),
-..._rows.map((r) => LiquidGlass(child: Card(
-color: Colors.transparent, // 零底色
-elevation: 0,
-shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(24),
-side: const BorderSide(color: _cyan),
+const SizedBox(height: _gap),
+Row(children: [
+_opBtn('封卡密/解封',
+() => _actMany('/admin/ban', {}, '封卡密/解封', confirm: true)),
+const SizedBox(width: _gap),
+_opBtn('强制解绑',
+() => _actMany('/admin/reset_machine', {}, '强制解绑', confirm: true)),
+const SizedBox(width: _gap),
+_opBtn('删除',
+() => _actMany('/admin/delete', {}, '删除', confirm: true)),
+const SizedBox(width: _gap),
+const Expanded(child: SizedBox()),
+]),
+if (_busy)
+const Padding(
+padding: EdgeInsets.only(top: _gap),
+child: LinearProgressIndicator(color: _cyan, minHeight: 4),
 ),
+const SizedBox(height: 16),
+// 卡片列表：圆角24、间距8
+..._rows.map((r) => Padding(
+padding: const EdgeInsets.only(bottom: _gap),
+child: LiquidGlass(
+radius: _cardRadius,
 child: ListTile(
+contentPadding:
+const EdgeInsets.symmetric(horizontal: _gap, vertical: 4),
 leading: Checkbox(
 value: r.selected,
-activeColor: _violet,
-checkColor: _ice,
-side: const BorderSide(color: _cyan),
 onChanged: (v) =>
-setState(() => r.selected = v?? false),
+setState(() => r.selected = v ?? false),
 ),
 title: Text(r.key,
 style: const TextStyle(
 color: _ice,
+fontSize: 15,
 fontWeight: FontWeight.bold)),
 subtitle: Text(
-'${tierShort[r.tier]?? r.tier} · ${_remaining(r)} · ${_status(r)} · 到期 ${_expires(r)}'
-'${r.note.isNotEmpty? ' · ${r.note}': ''}',
-style: const TextStyle(color: _cyan),
+'${tierShort[r.tier] ?? r.tier} · ${_remaining(r)} · ${_status(r)} · 到期 ${_expires(r)}'
+'${r.note.isNotEmpty ? ' · ${r.note}' : ''}',
+style: const TextStyle(color: _lightCyan, fontSize: 13),
 ),
 trailing: r.key.startsWith('****')
 ? null
 : IconButton(
-icon: const Icon(Icons.copy,
-color: _ice),
+icon: const Icon(Icons.copy, color: _ice),
 onPressed: () => _copy([r.key], ''),
 ),
-onTap: () =>
-setState(() => r.selected =!r.selected),
+onTap: () => setState(() => r.selected = !r.selected),
 ),
-))),
+),
+)),
 if (_rows.isEmpty)
 const Padding(
 padding: EdgeInsets.all(24),
@@ -1180,15 +1693,18 @@ style: TextStyle(color: _ice)),
 );
 }
 
+/// 批量操作按钮：一行统一，等宽 md40 胶囊 clear
 Widget _opBtn(String label, VoidCallback fn) {
-return LiquidGlass(child: OutlinedButton(
-style: OutlinedButton.styleFrom(
-backgroundColor: Colors.transparent, // 零底色
-foregroundColor: _ice, side: const BorderSide(color: _cyan),
-shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
-onPressed: _busy? null: fn,
-child: Text(label),
-));
+return Expanded(
+child: GlassButton(
+label: label,
+material: GlassMaterial.clear,
+size: GlassSize.md,
+expand: true,
+fontSize: 13,
+onPressed: _busy ? null : fn,
+),
+);
 }
 }
 
@@ -1231,20 +1747,23 @@ class _SimpleFallbackState extends State<SimpleFallback> {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: _appTheme(),
       home: Scaffold(
         backgroundColor: _deepBlue,
-        body: SafeArea(child: Padding(padding: const EdgeInsets.all(20),
+        body: SafeArea(child: Padding(padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('卡密后台（简单版）', style: TextStyle(color: _ice, fontSize: 22, fontWeight: FontWeight.bold)),
-            if (widget.error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+            if (widget.error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: _gap),
               child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _cyan, fontSize: 12))),
-            TextField(controller: _server, style: const TextStyle(color: _ice),
-              decoration: const InputDecoration(labelText: '服务器地址', labelStyle: TextStyle(color: _ice))),
-            TextField(controller: _password, obscureText: true, style: const TextStyle(color: _ice),
-              decoration: const InputDecoration(labelText: '后台密码', labelStyle: TextStyle(color: _ice))),
+            _glassInput(TextField(controller: _server, style: const TextStyle(color: _ice, fontSize: 15),
+              cursorColor: _cyan, decoration: _inputDec('服务器地址'))),
+            const SizedBox(height: _gap),
+            _glassInput(TextField(controller: _password, obscureText: true, style: const TextStyle(color: _ice, fontSize: 15),
+              cursorColor: _cyan, decoration: _inputDec('后台密码'))),
             const SizedBox(height: 16),
-            FilledButton(onPressed: _busy ? null : _gen, child: const Text('生成 1 张月卡并复制')),
-            const SizedBox(height: 12),
+            GlassButton(label: '生成 1 张月卡并复制', material: GlassMaterial.tinted,
+              size: GlassSize.lg, expand: true, onPressed: _busy ? null : _gen),
+            const SizedBox(height: _gap),
             SelectableText(_msg, style: const TextStyle(color: _ice)),
           ]))),
       ),
