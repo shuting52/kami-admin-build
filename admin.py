@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit)
 
-# 卡密后台 v3.9（onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压）v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v4.0（液态折射玻璃红金款；删底部六按钮，操作走右键菜单；onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压）v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.9"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.0"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -2371,17 +2371,7 @@ class Admin(QMainWindow):
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.itemDoubleClicked.connect(lambda it: self.copy_key())
         lay.addWidget(self.table)
-        r = QHBoxLayout()
-        for label, fn in [("禁用/启用选中", self.toggle_disable), ("续期选中", self.extend_key),
-                          ("减时间选中", self.reduce_key), ("封卡密/解封选中", self.toggle_ban),
-                          ("强制解绑选中", self.reset_machine), ("删除选中", self.delete_key)]:
-            b = QPushButton(label)
-            if label == "删除选中":
-                b.setObjectName("delBtn")
-            b.clicked.connect(fn)
-            self._action_btns.append(b)
-            r.addWidget(b)
-        lay.addLayout(r)
+        # v4.0：底部六按钮已删（禁用/续期/减时间/封卡/强制解绑/删除），操作统一走表格右键菜单
         self.msg = QLabel("")
         self.msg.setObjectName("msg")
         lay.addWidget(self.msg)
