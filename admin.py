@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.2"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.3"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1623,13 +1623,24 @@ def is_newer(latest, current=ADMIN_VERSION):
     n = max(len(a), len(b))
     return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
 
+def _no_proxy_opener():
+    """绕过系统代理/VPN 环境变量，直连服务器（浏览器能开、后台连不上多是残留代理带偏）"""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+def _err_desc(e):
+    """把连接异常翻成带真实原因的短句"""
+    reason = getattr(e, "reason", None)
+    detail = str(reason) if reason else str(e)
+    return f"{type(e).__name__}: {detail}"[:160]
+
+
 def fetch_admin_version(server, timeout=6):
     """请求服务端公开接口 /admin-version；失败返回 None，不抛异常"""
     url = (server or "").strip().rstrip("/") + "/admin-version"
     req = urllib.request.Request(url, headers={"Accept": "application/json",
         "User-Agent": "kami-admin/" + ADMIN_VERSION})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _no_proxy_opener().open(req, timeout=timeout) as resp:
             out = json.loads(resp.read().decode("utf-8"))
         return out if isinstance(out, dict) and out.get("version") else None
     except Exception:
@@ -1646,7 +1657,7 @@ def download_resume(url, dest, progress=None, retries=6):
             if done:
                 headers["Range"] = f"bytes={done}-"
             req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with _no_proxy_opener().open(req, timeout=30) as resp:
                 if done and resp.status == 200:  # 服务器不支持续传，从头来
                     done = 0
                 total = done + int(resp.headers.get("Content-Length") or 0)
@@ -1666,7 +1677,7 @@ def download_resume(url, dest, progress=None, retries=6):
         except Exception as e:
             last_err = e
             time.sleep(min(2 * (attempt + 1), 8))
-    raise IOError(f"下载失败：{last_err}")
+    raise IOError(f"下载失败：{_err_desc(last_err) if last_err else '未知错误'}")
 
 class _UpdateChecker(QThread):
     done = Signal(object)
@@ -2047,15 +2058,15 @@ class Admin(QMainWindow):
                      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"},
             method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with _no_proxy_opener().open(req, timeout=15) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             try:
                 return json.loads(e.read().decode("utf-8"))
             except Exception:
                 return {"ok": False, "error": f"云验证服务器返回错误（状态码 {e.code}）"}
-        except Exception:
-            return {"ok": False, "error": "连接不上云验证服务器，请检查网络"}
+        except Exception as e:
+            return {"ok": False, "error": f"连接不上云验证服务器（{_err_desc(e)}）"}
 
     def gen(self):
         if not self.password.text():
