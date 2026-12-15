@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.7"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.8"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -2861,7 +2861,7 @@ class Admin(QMainWindow):
 
     def _apply_update(self, new_pkg, latest, dlg=None):
         """zip(onedir) 更新：等旧进程退出→解压→覆盖（保数据+备份可回滚）→桌面快捷方式→
-        多路重启并验活（进程在+窗口句柄）；失败弹窗说明在哪找、开安装文件夹、保留更新包。
+        多路重启并验活（窗口句柄或进程存活）；成功静默置顶不弹窗不开文件夹，失败才弹窗说明、保留更新包。
         旧单文件版首次升级：装到同目录「卡密后台」文件夹并迁移数据。"""
         if not getattr(sys, "frozen", False):
             if dlg: dlg.close()
@@ -2920,17 +2920,20 @@ class Admin(QMainWindow):
             "$lnkOk=$false; $lnkPath=''",
             "if(Test-Path -LiteralPath $target){ $desktops=@(); try{ $desktops+=[Environment]::GetFolderPath('Desktop') }catch{}; try{ $r=(Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders' -Name Desktop).Desktop; $desktops+=[Environment]::ExpandEnvironmentVariables($r) }catch{}; if($env:OneDrive){ $desktops+=(Join-Path $env:OneDrive 'Desktop') }; if($env:USERPROFILE){ $desktops+=(Join-Path $env:USERPROFILE 'Desktop') }; foreach($desk in ($desktops | Select-Object -Unique)){ if(-not $desk){ continue }; try{ New-Item -ItemType Directory -Force -Path $desk | Out-Null; $lnk=Join-Path $desk '卡密后台.lnk'; $ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut($lnk); $s.TargetPath=$target; $s.WorkingDirectory=$install; $s.IconLocation=($target+',0'); $s.Description='卡密后台'; $s.Save(); if(Test-Path -LiteralPath $lnk){ $lnkOk=$true; $lnkPath=$lnk; Log ('shortcut created '+$lnk); break } }catch{ Log ('shortcut failed '+$desk+' '+$_.Exception.Message) } } }",
             # 重启验活：进程存活 + 主窗口句柄非 0
-            "function Find-TargetProc{ try{ $ps=Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'kami-admin.exe' -and $_.ExecutablePath -eq $target }; foreach($x in $ps){ $p=Get-Process -Id $x.ProcessId -ErrorAction SilentlyContinue; if($p){ return $p } } }catch{}; return $null }",
-            "function Find-TargetProc{ try{ $ps=Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'kami-admin.exe' -and $_.ExecutablePath -eq $target }; foreach($x in $ps){ $p=Get-Process -Id $x.ProcessId -ErrorAction SilentlyContinue; if($p){ return $p } } }catch{}; return $null }",
+            "function Find-TargetProcs{ $out=@(); try{ $ps=Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'kami-admin.exe' -and $_.ExecutablePath -eq $target }; foreach($x in $ps){ $p=Get-Process -Id $x.ProcessId -ErrorAction SilentlyContinue; if($p){ $out+=$p } } }catch{}; return $out }",
+            # 验活：等主窗口句柄出现；句柄迟迟不报但进程一直活着（无边框窗偶发报 0）也算打开成功，
+            # 绝不因验活误判弹失败窗/开文件夹。进程死了才返回空、走下一路/失败提示。
+            "function Wait-Window($sec){ $dl=(Get-Date).AddSeconds($sec); $alivePolls=0; while((Get-Date) -lt $dl){ $alive=$null; foreach($p in (Find-TargetProcs)){ try{ $p.Refresh(); if($p.MainWindowHandle -ne 0){ return $p }; if(-not $p.HasExited){ $alive=$p } }catch{} }; if(-not $alive){ $alivePolls=0; Start-Sleep -Milliseconds 400; if(-not (Find-TargetProcs)){ return $null } }else{ $alivePolls++; if($alivePolls -ge 12){ Log 'process alive 5s without handle, treat as opened'; return $alive }; Start-Sleep -Milliseconds 400 } }; foreach($p in (Find-TargetProcs)){ try{ $p.Refresh(); if($p.MainWindowHandle -ne 0){ return $p } }catch{} }; $rest=Find-TargetProcs; if($rest){ Log 'window handle not seen but process alive, treat as opened'; return $rest[0] }; return $null }",
+            "function Bring-Front($p){ try{ Add-Type -Name Win32Fg -Namespace KamiUpd -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h,int n);' -ErrorAction SilentlyContinue; $p.Refresh(); if($p.MainWindowHandle -ne 0){ [KamiUpd.Win32Fg]::ShowWindow($p.MainWindowHandle,9) | Out-Null; [KamiUpd.Win32Fg]::SetForegroundWindow($p.MainWindowHandle) | Out-Null } }catch{} }",
             "$started=$null",
             "if(Test-Path -LiteralPath $target){",
             "  try{ $proc=Start-Process -FilePath $target -WorkingDirectory $install -WindowStyle Normal -PassThru -ErrorAction Stop; Log ('start-process pid='+$proc.Id) }catch{ Log ('start-process failed '+$_.Exception.Message) }",
             "  $started=Wait-Window 15",
-            "  if(-not $started){ Log 'no window after Start-Process, try explorer shortcut/target'; try{ if($lnkOk){ Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$lnkPath+'"') }else{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('"'+$target+'"') } }catch{ Log ('explorer start failed '+$_.Exception.Message) }; $started=Wait-Window 10 }",
-            "  if(-not $started){ Log 'no window after explorer, try cmd start'; try{ Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c','start','""','/D',('"'+$install+'"'),('"'+$target+'"')) -WindowStyle Hidden }catch{ Log ('cmd start failed '+$_.Exception.Message) }; $started=Wait-Window 10 }",
+            "  if(-not $started -and -not (Find-TargetProcs)){ Log 'process dead after Start-Process, try shortcut/target'; try{ if($lnkOk){ Start-Process -FilePath $lnkPath }else{ Start-Process -FilePath $target -WorkingDirectory $install -WindowStyle Normal } }catch{ Log ('shortcut start failed '+$_.Exception.Message) }; $started=Wait-Window 10 }",
+            "  if(-not $started -and -not (Find-TargetProcs)){ Log 'process dead again, try cmd start'; try{ Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c','start','""','/D',('"'+$install+'"'),('"'+$target+'"')) -WindowStyle Hidden }catch{ Log ('cmd start failed '+$_.Exception.Message) }; $started=Wait-Window 10 }",
             "}",
-            "if($started){ Log ('new version window up pid='+$started.Id); Remove-Item -LiteralPath $pkg -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; if($backup){ Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue } }",
-            "else{ Log 'new version did NOT open'; $where='新版装在：'+$install; if($lnkOk){ $where+=([char]10+'桌面快捷方式：卡密后台（'+$lnkPath+'）') }; $msg='卡密后台更新后没能自动打开。'+[char]10+$where+[char]10+'直接双击桌面「卡密后台」图标，或打开上面的文件夹双击 kami-admin.exe。'+[char]10+'日志：'+$log; if($fail){ $msg+=([char]10+'失败原因：'+$fail+[char]10+'更新包保留在：'+$pkg) }; Popup $msg; try{ Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"'+$install+'\"') }catch{} }",
+            "if($started){ Log ('new version opened pid='+$started.Id); Bring-Front $started; Remove-Item -LiteralPath $pkg -Force -ErrorAction SilentlyContinue; Get-ChildItem -LiteralPath $install -Filter 'kami-admin-v*.zip' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; if($backup){ Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue } }",
+            "else{ Log 'new version did NOT open'; $where='新版装在：'+$install; if($lnkOk){ $where+=([char]10+'桌面快捷方式：卡密后台（'+$lnkPath+'）') }; $msg='卡密后台更新后没能自动打开。'+[char]10+$where+[char]10+'直接双击桌面「卡密后台」图标，或打开上面的文件夹双击 kami-admin.exe。'+[char]10+'日志：'+$log; if($fail){ $msg+=([char]10+'失败原因：'+$fail+[char]10+'更新包保留在：'+$pkg) }; Popup $msg }",
             "Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue",
             "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue",
             "",
