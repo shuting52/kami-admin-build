@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView)
 
-# 卡密后台 v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.9（onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压）v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.8"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.9"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1788,7 +1788,7 @@ def download_resume(url, dest, progress=None, retries=6):
 
 
 def verify_update_file(path, expected_size=0, expected_sha256=""):
-    """校验下载包：存在、大小>=1MB、MZ头、与服务器大小/sha256一致（有则必查）。返回 (ok, 说明)。"""
+    """校验下载包：zip（onedir）查 PK 头+内含 kami-admin.exe 与 _internal DLL；exe 查 MZ。大小/sha256 有则必查。"""
     try:
         f = Path(path); size = f.stat().st_size
         if size < 1048576:
@@ -1796,8 +1796,20 @@ def verify_update_file(path, expected_size=0, expected_sha256=""):
         if expected_size and size != int(expected_size):
             return False, f"大小对不上（{size}/{expected_size} 字节），下载不完整"
         with f.open("rb") as fh:
-            if fh.read(2) != b"MZ":
-                return False, "不是 Windows 程序文件（无 MZ 头）"
+            head = fh.read(4)
+        if head[:2] == b"PK":
+            import zipfile
+            try:
+                names = zipfile.ZipFile(f).namelist()
+            except Exception as e:
+                return False, "zip 包损坏：" + _err_desc(e)
+            norm = [n.replace("\\", "/") for n in names]
+            if not any(n.endswith("kami-admin.exe") for n in norm):
+                return False, "zip 包里没有 kami-admin.exe"
+            if not any("_internal/" in n and n.lower().endswith(".dll") for n in norm):
+                return False, "zip 包里没有 _internal DLL，包不完整"
+        elif head[:2] != b"MZ":
+            return False, "不是更新包（无 PK/MZ 头）"
         if expected_sha256:
             h = hashlib.sha256()
             with f.open("rb") as fh:
@@ -2212,7 +2224,7 @@ class Admin(QMainWindow):
             box.exec()
 
     def _download_update(self, url, latest, expected_size=0, expected_sha256=""):
-        dest = BASE_DIR / f"kami-admin-v{latest}.exe"
+        dest = BASE_DIR / f"kami-admin-v{latest}.zip"
         dlg = QProgressDialog(f"正在下载新版 v{latest}…", None, 0, 100, self)
         dlg.setWindowTitle("下载更新"); dlg.setMinimumDuration(0)
         dlg.setAutoClose(False); dlg.setCancelButton(None)
@@ -2248,50 +2260,53 @@ class Admin(QMainWindow):
         self._dl.done.connect(on_done)
         self._dl.start(); dlg.show()
 
-    def _apply_update(self, new_exe, latest, dlg=None):
+    def _apply_update(self, new_pkg, latest, dlg=None):
+        """zip(onedir) 更新：等旧进程退出→解压→覆盖安装目录（保用户数据）→桌面快捷方式→重启。
+        旧单文件版首次升级：装到同目录「卡密后台」文件夹并迁移记密码/历史/配置。"""
         if not getattr(sys, "frozen", False):
             if dlg: dlg.close()
             QMessageBox.information(self, "下载完成",
-                f"新版已下载到：\n{new_exe}\n关闭本后台后用它替换旧文件即可。")
+                f"新版已下载到：\n{new_pkg}\n解压后运行里面的 kami-admin.exe 即可。")
             return
         cur = Path(sys.executable).resolve()
+        onedir = (cur.parent / "_internal").is_dir()
+        install_dir = cur.parent if onedir else cur.parent / "卡密后台"
+        target_exe = install_dir / "kami-admin.exe"
         pid = os.getpid()
-        ps1 = BASE_DIR / "update_admin.ps1"
-        log = BASE_DIR / "update_admin.log"
-        def q(v):  # PowerShell 单引号字符串
+        ps1 = Path(os.environ.get("TEMP") or BASE_DIR) / "update_admin.ps1"
+        log = install_dir / "update_admin.log"
+        def q(v):
             return "'" + str(v).replace("'", "''") + "'"
         script = "\r\n".join([
             "$ErrorActionPreference='SilentlyContinue'",
-            f"$new={q(new_exe)}; $cur={q(cur)}; $pidOld={pid}; $log={q(log)}",
+            f"$pkg={q(new_pkg)}; $install={q(install_dir)}; $target={q(target_exe)}; $oldDir={q(cur.parent)}; $pidOld={pid}; $log={q(log)}",
+            "New-Item -ItemType Directory -Force -Path $install | Out-Null",
             "function Log($m){ Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss')+' '+$m) }",
-            f"Log 'update to v{latest} start, wait old pid exit'",
-            # 1) 等旧进程完全退出（最多90秒，超时强杀），这是 DLL 报错的根源修复
+            f"Log 'update to v{latest} (onedir zip) start, wait old pid exit'",
             "$deadline=(Get-Date).AddSeconds(90)",
             "while((Get-Process -Id $pidOld -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline){ Start-Sleep -Milliseconds 300 }",
             "if(Get-Process -Id $pidOld -ErrorAction SilentlyContinue){ Stop-Process -Id $pidOld -Force; Start-Sleep -Seconds 2 }",
             "Log 'old process exited'",
-            # 2) 清 PyInstaller _MEI 临时残留（被占用的自动跳过）
-            "Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter '_MEI*' | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }",
-            "Log 'MEI temp cleaned'",
-            # 3) 备份旧版，覆盖重试（文件锁释放慢时等），覆盖后验大小+MZ
-            "$bak=$cur+'.bak'; Copy-Item -LiteralPath $cur -Destination $bak -Force",
-            "$newSize=(Get-Item -LiteralPath $new).Length; $ok=$false",
-            "for($i=0;$i -lt 60;$i++){ try{ Copy-Item -LiteralPath $new -Destination $cur -Force -ErrorAction Stop; if((Get-Item -LiteralPath $cur).Length -eq $newSize){ $ok=$true; break } }catch{ Start-Sleep -Milliseconds 500 } }",
-            "if($ok){ $fs=[IO.File]::OpenRead($cur); $b=New-Object byte[] 2; [void]$fs.Read($b,0,2); $fs.Close(); if($b[0] -ne 0x4D -or $b[1] -ne 0x5A){ $ok=$false } }",
-            "if(-not $ok){ Log 'copy failed, restore backup'; Copy-Item -LiteralPath $bak -Destination $cur -Force }",
-            "Log ('copy ok='+$ok)",
-            # 4) 桌面快捷方式（图标跟 exe）
-            "try{ $desktop=[Environment]::GetFolderPath('Desktop'); $ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut((Join-Path $desktop '卡密后台.lnk')); $s.TargetPath=$cur; $s.WorkingDirectory=(Split-Path $cur); $s.IconLocation=($cur+',0'); $s.Description='卡密后台'; $s.Save(); Log 'shortcut created' }catch{ Log ('shortcut failed '+$_.Exception.Message) }",
-            # 5) 清理并重启新版
-            "Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue",
-            "if($ok){ Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue }",
+            # 解压到临时目录，兼容 zip 内含 kami-admin/ 顶层文件夹或直接文件
+            "$stage=Join-Path $env:TEMP ('kami-admin-stage-'+[guid]::NewGuid().ToString('N'))",
+            "try{ Expand-Archive -LiteralPath $pkg -DestinationPath $stage -Force -ErrorAction Stop }catch{ Log ('expand failed '+$_.Exception.Message) }",
+            "$src=$stage; $inner=Get-ChildItem -LiteralPath $stage -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'kami-admin.exe') } | Select-Object -First 1",
+            "if($inner){ $src=$inner.FullName }",
+            "$ok=Test-Path (Join-Path $src 'kami-admin.exe')",
+            # 保用户数据：先备份，覆盖后还原（旧单文件版从旧目录迁移）
+            "$keep=@('generated_keys.json','.kami_admin_cred.json','kami_admin_config.json','生成的卡密.txt')",
+            "$saved=@{}; foreach($k in $keep){ foreach($d in @($install,$oldDir)){ $f=Join-Path $d $k; if(Test-Path -LiteralPath $f){ $saved[$k]=[IO.File]::ReadAllBytes($f); break } } }",
+            "if($ok){ for($i=0;$i -lt 60;$i++){ try{ Copy-Item -Path (Join-Path $src '*') -Destination $install -Recurse -Force -ErrorAction Stop; break }catch{ Start-Sleep -Milliseconds 500; if($i -eq 59){ $ok=$false } } } }",
+            "foreach($k in $saved.Keys){ [IO.File]::WriteAllBytes((Join-Path $install $k), $saved[$k]) }",
+            "Log ('install ok='+$ok)",
+            "try{ $desktop=[Environment]::GetFolderPath('Desktop'); $ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut((Join-Path $desktop '卡密后台.lnk')); $s.TargetPath=$target; $s.WorkingDirectory=$install; $s.IconLocation=($target+',0'); $s.Description='卡密后台'; $s.Save(); Log 'shortcut created' }catch{ Log ('shortcut failed '+$_.Exception.Message) }",
+            "Remove-Item -LiteralPath $pkg -Force -ErrorAction SilentlyContinue",
+            "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue",
             "Start-Sleep -Milliseconds 500",
-            "Start-Process -FilePath $cur -WorkingDirectory (Split-Path $cur)",
-            "Log 'new version started'",
+            "if($ok -and (Test-Path -LiteralPath $target)){ Start-Process -FilePath $target -WorkingDirectory $install; Log 'new version started' }",
             "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue",
             "",
         ])
-        # BOM 让 Windows PowerShell 正确读中文（快捷方式名）
         ps1.write_bytes(b"\xef\xbb\xbf" + script.encode("utf-8"))
         self.msg.setText(f"新版 v{latest} 校验通过，正在自动安装并重启…")
         subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
