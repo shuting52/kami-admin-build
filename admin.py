@@ -7,16 +7,16 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QLabel, QSpinBox, QLineEdit, QPushButton, QDialog, QComboBox,
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
-    QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit)
+    QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit, QSizePolicy)
 
-# 卡密后台 v4.4（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；科技深蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v4.5（按钮按 liquidglass button 规格胶囊自适应宽度居中，不整行拉长；主按钮缩短）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；科技深蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.4"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.5"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1686,6 +1686,7 @@ class GlassButton(QPushButton):
         self._hover = False
         h = GLASS_SIZES[self.glass_size]
         self.setFixedHeight(h)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)  # 胶囊自适应宽度，不整行拉长
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         f = QFont(FONT_FAMILY)
@@ -2603,16 +2604,17 @@ class Admin(QMainWindow):
         btn.clicked.connect(self.gen)
         self.gen_btn = btn
         self._action_btns.append(btn)
-        play.addWidget(btn)
+        _grow = _row(); _grow.setSpacing(10); _grow.addStretch(1); _grow.addWidget(btn); _grow.addStretch(1); play.addLayout(_grow)
         # 40 行：次要动作 clear md40
-        r = _row()
+        r = _row(); r.setSpacing(10); r.addStretch(1)
         for label, fn in [("一键复制全部新卡", self.copy_all_new), ("复制选中卡密", self.copy_key),
                           ("刷新状态", self.refresh_main)]:
             b = GlassButton(label, material="clear", size="md")
             b.clicked.connect(fn)
             if label == "刷新状态":
                 self._action_btns.append(b)
-            r.addWidget(b, 1)
+            r.addWidget(b)
+        r.addStretch(1)
         play.addLayout(r)
         lay.addWidget(panel)
         r = _row()
