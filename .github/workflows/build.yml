@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    paths: ["admin.py", ".github/workflows/build.yml"]
+    paths: ["admin.py", "kami.ico", ".github/workflows/build.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install PySide6 pyinstaller
-      - run: pyinstaller --onefile --windowed --name kami-admin admin.py
+      - run: pyinstaller --onefile --windowed --name kami-admin --icon kami.ico admin.py
       - uses: actions/upload-artifact@v4
         with:
           name: kami-admin
