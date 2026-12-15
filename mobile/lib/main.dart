@@ -524,7 +524,7 @@ class _LiquidGlassPainter extends CustomPainter {
     canvas.restore();
     // 色散：紫边向左上错位、青边向右下错位（内缩1px保证在裁剪内可见）
     final inner = RRect.fromRectAndRadius(
-        rect.deflate(1.1), const Radius.circular(math.max(0.0, radius - 1.1)));
+        rect.deflate(1.1), Radius.circular(math.max(0.0, radius - 1.1)));
     canvas.save();
     canvas.clipRRect(rrect);
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width / 2, size.height));
@@ -551,7 +551,7 @@ class _LiquidGlassPainter extends CustomPainter {
     // 边缘镜面高光：左上峰值0.8→右下衰减到近0（45°光向）
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-          rect.deflate(0.7), const Radius.circular(math.max(0.0, radius - 0.7))),
+          rect.deflate(0.7), Radius.circular(math.max(0.0, radius - 0.7))),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4
