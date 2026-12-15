@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit, QSizePolicy)
 
-# 卡密后台 v4.9（表格底部横条改上拉/下拉抽屉、头像点击开/再点关联系方式弹窗、去最大化只留最小化/关闭且固定窗口；删「一键复制全部新卡/复制选中卡密」按钮、「刷新状态」移到时长档位右侧、「备注」移到生成数量下方左侧；复制走双击/右键菜单。v4.7 重排版：输入/下拉封顶320/360不拉整行、背景渐变浅蓝深字；下拉菜单按 liquidglass menu 规格：圆角24玻璃卡/条目44/选中tinted蓝/弹出250ms生长；按钮胶囊自适应）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；渐变浅蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v5.0（输入区加大行距/间距/留白、生成卡密按钮左对齐输入列不贴边；v4.9 表格底部横条改上拉/下拉抽屉、头像点击开/再点关联系方式弹窗、去最大化只留最小化/关闭且固定窗口；删「一键复制全部新卡/复制选中卡密」按钮、「刷新状态」移到时长档位右侧、「备注」移到生成数量下方左侧；复制走双击/右键菜单。v4.7 重排版：输入/下拉封顶320/360不拉整行、背景渐变浅蓝深字；下拉菜单按 liquidglass menu 规格：圆角24玻璃卡/条目44/选中tinted蓝/弹出250ms生长；按钮胶囊自适应）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；渐变浅蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.9"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "5.0"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -2471,7 +2471,7 @@ class TierPicker(QWidget):
         lay.setSpacing(SPACING)
         self.combo = GlassComboBox(self)
         self.combo.setFixedHeight(INPUT_HEIGHT)  # 下拉是 48 行
-        self.combo.setFixedWidth(320)  # 下拉封顶320，不拉整行
+        self.combo.setFixedWidth(360)  # 下拉不拉整行（5.0 与输入列同宽对齐）
         self.combo.setCursor(Qt.PointingHandCursor)
         for key, label, desc in TIERS:
             self.combo.addItem(f"{label}（{desc}）", key)
@@ -2663,7 +2663,7 @@ class Admin(QMainWindow):
         self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
         self.setWindowIcon(app_icon())  # 任务栏图标
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)  # 无边框，自绘标题栏（Win10 DWM 改不了色）
-        self.setFixedSize(1180, 720)  # 固定窗口：不可拉伸、无最大化
+        self.setFixedSize(1180, 760)  # 固定窗口：不可拉伸、无最大化（5.0 加高给输入区留白）
         self._resize_edge = None
         self._resize_geo = None
         self._resize_pos = None
@@ -2677,18 +2677,19 @@ class Admin(QMainWindow):
         w = TechWidget()
         w.setObjectName("root")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)
-        lay.setSpacing(ROW_SPACING)
-        # 素面面板承载玻璃控件（layout：玻璃在控件、面板素面）；每行统一高度，间距8
+        lay.setContentsMargins(20, 18, 20, 16)
+        lay.setSpacing(14)
+        # 素面面板承载玻璃控件（layout：玻璃在控件、面板素面）；每行统一高度
+        # 5.0：输入区太挤——面板内边距 16->28、行距 12->18、行内间距 8->14、标签列加宽
         panel = PlainPanel(w)
         play = QVBoxLayout(panel)
-        play.setContentsMargins(PANEL_PADDING, PANEL_PADDING, PANEL_PADDING, PANEL_PADDING)
-        play.setSpacing(ROW_SPACING)
+        play.setContentsMargins(28, 26, 28, 28)
+        play.setSpacing(18)
         def _row():
             r = QHBoxLayout()
-            r.setSpacing(SPACING)
+            r.setSpacing(14)
             return r
-        def _label(text, width=88):
+        def _label(text, width=96):
             lb = QLabel(text)
             lb.setFixedWidth(width)
             return lb
@@ -2697,7 +2698,7 @@ class Admin(QMainWindow):
         r.addWidget(_label("云验证地址"))
         _saved_server, _saved_pw = load_remembered()
         self.server = QLineEdit(_saved_server or DEFAULT_SERVER)
-        self.server.setFixedHeight(INPUT_HEIGHT); self.server.setFixedWidth(360)
+        self.server.setFixedHeight(INPUT_HEIGHT); self.server.setFixedWidth(400)
         r.addWidget(self.server)
         self.update_btn = GlassButton("检查更新", material="clear", size="lg")
         self.update_btn.clicked.connect(lambda: self.check_update(manual=True))
@@ -2709,7 +2710,7 @@ class Admin(QMainWindow):
         self.password.setEchoMode(QLineEdit.Password)
         self.password.setFixedHeight(INPUT_HEIGHT)
         self.password.setPlaceholderText("填你的后台密码（验证成功后本机记住，下次不用再输）")
-        self.password.setFixedWidth(360)
+        self.password.setFixedWidth(400)
         r.addWidget(self.password)
         self.clear_cred_btn = GlassButton("清除记忆", material="clear", size="lg")
         self.clear_cred_btn.setToolTip("删掉本机记住的后台密码，下次打开需重新输入")
@@ -2748,7 +2749,7 @@ class Admin(QMainWindow):
         self.note = QLineEdit()
         self.note.setFixedHeight(INPUT_HEIGHT)
         self.note.setPlaceholderText("如：张三微信购买")
-        self.note.setFixedWidth(320)
+        self.note.setFixedWidth(360)
         r.addWidget(self.note); r.addStretch(1)
         play.addLayout(r)
         # 全屏唯一 ActionButton：tinted 蓝白字 lg48，水滴融合 pending/success/error
@@ -2759,7 +2760,10 @@ class Admin(QMainWindow):
         btn.clicked.connect(self.gen)
         self.gen_btn = btn
         self._action_btns.append(btn)
-        _grow = _row(); _grow.setSpacing(10); _grow.addStretch(1); _grow.addWidget(btn); _grow.addStretch(1); play.addLayout(_grow)
+        play.addSpacing(4)  # 与备注行再拉开一点
+        _grow = _row()
+        _grow.addSpacing(96 + 14)  # 与输入列左对齐，不居中悬空、不贴面板底边
+        _grow.addWidget(btn); _grow.addStretch(1); play.addLayout(_grow)
         lay.addWidget(panel)
         r = _row()
         self.sel_all = QCheckBox("全选")
@@ -2835,7 +2839,7 @@ class Admin(QMainWindow):
 
     # ---- 表格抽屉 ----
     _TABLE_MIN_H = 56      # 收起：只剩表头
-    _TABLE_DEFAULT_H = 280
+    _TABLE_DEFAULT_H = 240
     _TABLE_MAX_H = 470
     def _drawer_drag(self, dy):
         # 上拉 dy<0 展开，下拉 dy>0 收起
