@@ -1,4 +1,4 @@
-import sys, json, os, re, subprocess, urllib.request, urllib.error, time, hashlib, base64, math, random
+import sys, json, os, re, subprocess, urllib.request, urllib.error, urllib.parse, time, hashlib, base64, math, random, socket, threading, hmac
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPointF, QRectF, QObject, QEvent
 from PySide6.QtGui import (QIcon, QPixmap, QColor, QPainter, QPen, QBrush,
@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v3.2（2027 新年皮肤；小肥鱼启动特效约5秒；主窗口无边框自绘深酒红标题栏，Win10 不再黑/白；弹窗系统标题栏套 immersive dark；删生成显示框）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.4（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
-# 后台密码只存内存不落盘。打包 exe 后历史记录存在 exe 同目录。
+# 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.3"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.4"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1377,141 +1377,21 @@ def paint_newyear(pa, rect, t=0.0):
     pa.restore()
 
 class NewYearWidget(QWidget):
-    """主界面根控件：自绘新年背景（不依赖图片），子控件透明叠在上面。"""
+    """主界面根控件：新年背景静态缓存（按尺寸渲染一次），不再定时全屏重绘，界面不卡。"""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._t0 = time.time()
-        self._anim = QTimer(self)
-        self._anim.timeout.connect(self.update)
-        self._anim.start(120)  # 灯笼轻摆+火花闪烁，低频不卡界面
+        self._bg_cache = None
+        self._bg_size = None
     def paintEvent(self, _event):
-        pa = QPainter(self)
-        pa.setRenderHint(QPainter.Antialiasing)
-        paint_newyear(pa, self.rect(), time.time() - self._t0)
-
-def _draw_fat_fish(pa, cx, cy, size, wag):
-    """圆滚滚小肥鱼：金橙圆身、摆尾、鱼鳍、腮红、嘟嘴。wag=-1..1 尾巴摆动相位。"""
-    pa.save()
-    pa.translate(cx, cy)
-    s = size
-    # 尾巴（随 wag 摆）
-    tail = QPainterPath(QPointF(-s * 0.72, 0))
-    tail.cubicTo(QPointF(-s * 1.25, -s * 0.55 + wag * s * 0.3), QPointF(-s * 1.45, -s * 0.1 + wag * s * 0.42),
-                 QPointF(-s * 1.32, wag * s * 0.45))
-    tail.cubicTo(QPointF(-s * 1.45, s * 0.12 + wag * s * 0.42), QPointF(-s * 1.25, s * 0.55 + wag * s * 0.3),
-                 QPointF(-s * 0.72, 0))
-    pa.setBrush(QBrush(QColor(232, 120, 44, 235)))
-    pa.setPen(QPen(QColor(255, 205, 110, 200), 2))
-    pa.drawPath(tail)
-    # 背鳍
-    fin = QPainterPath(QPointF(-s * 0.25, -s * 0.62))
-    fin.cubicTo(QPointF(s * 0.05, -s * 1.05), QPointF(s * 0.4, -s * 0.95), QPointF(s * 0.45, -s * 0.6))
-    fin.cubicTo(QPointF(s * 0.1, -s * 0.48), QPointF(-s * 0.1, -s * 0.5), QPointF(-s * 0.25, -s * 0.62))
-    pa.setBrush(QBrush(QColor(240, 140, 52, 230)))
-    pa.drawPath(fin)
-    # 圆身体
-    body = QRectF(-s * 0.95, -s * 0.78, s * 1.9, s * 1.56)
-    grad = QRadialGradient(QPointF(s * 0.25, -s * 0.3), s * 1.35)
-    grad.setColorAt(0, QColor(255, 196, 92))
-    grad.setColorAt(0.6, QColor(248, 150, 56))
-    grad.setColorAt(1, QColor(224, 104, 36))
-    pa.setBrush(QBrush(grad))
-    pa.setPen(QPen(QColor(255, 217, 138), 2.4))
-    pa.drawEllipse(body)
-    # 肚皮
-    pa.setBrush(QBrush(QColor(255, 236, 200, 215)))
-    pa.setPen(Qt.NoPen)
-    pa.drawEllipse(QRectF(-s * 0.45, s * 0.08, s * 1.15, s * 0.62))
-    # 鳞片弧
-    pa.setBrush(Qt.NoBrush)
-    pa.setPen(QPen(QColor(255, 220, 150, 150), 2))
-    for fx, fy in [(-0.45, -0.35), (-0.1, -0.45), (0.25, -0.4), (-0.3, -0.05), (0.05, -0.12)]:
-        pa.drawArc(QRectF(s * fx - s * 0.16, s * fy - s * 0.16, s * 0.32, s * 0.32), 200 * 16, 140 * 16)
-    # 胸鳍（扇动）
-    flap = math.sin(wag * math.pi) * 0.25
-    pfin = QPainterPath(QPointF(-s * 0.05, s * 0.28))
-    pfin.cubicTo(QPointF(-s * 0.5, s * (0.55 + flap)), QPointF(-s * 0.55, s * (0.95 + flap)),
-                 QPointF(-s * 0.12, s * 0.82))
-    pfin.cubicTo(QPointF(s * 0.08, s * 0.6), QPointF(s * 0.1, s * 0.4), QPointF(-s * 0.05, s * 0.28))
-    pa.setBrush(QBrush(QColor(240, 140, 52, 235)))
-    pa.setPen(QPen(QColor(255, 205, 110, 200), 2))
-    pa.drawPath(pfin)
-    # 眼睛+高光、腮红、嘟嘴
-    pa.setBrush(QBrush(QColor(52, 24, 18)))
-    pa.setPen(Qt.NoPen)
-    pa.drawEllipse(QPointF(s * 0.52, -s * 0.22), s * 0.1, s * 0.12)
-    pa.setBrush(QBrush(QColor(255, 255, 255)))
-    pa.drawEllipse(QPointF(s * 0.56, -s * 0.27), s * 0.035, s * 0.04)
-    pa.setBrush(QBrush(QColor(255, 130, 140, 150)))
-    pa.drawEllipse(QPointF(s * 0.42, s * 0.08), s * 0.16, s * 0.1)
-    pa.setBrush(Qt.NoBrush)
-    pa.setPen(QPen(QColor(160, 60, 30), 3, Qt.SolidLine, Qt.RoundCap))
-    pa.drawEllipse(QPointF(s * 0.88, s * 0.08), s * 0.09, s * 0.11)
-    pa.restore()
-
-class FatFishSplash(QWidget):
-    """小肥鱼启动特效：新年背景上肥鱼慢游+吐泡泡+水波纹，约 5 秒（游 4.2 秒+结尾停顿 0.8 秒），点击/按键跳过。"""
-    finished = Signal()
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
-        self.setWindowIcon(app_icon())
-        self.resize(900, 680)
-        self._t0 = time.time()
-        self._done = False
-        self._timer = QTimer(self)
-        self._timer.timeout.connect(self._tick)
-        self._timer.start(16)  # ~60fps，纯 QPainter 不阻塞
-    def _tick(self):
-        if time.time() - self._t0 >= 5.0:
-            self._finish()
-        else:
-            self.update()
-    def _finish(self):
-        if self._done:
-            return
-        self._done = True
-        self._timer.stop()
-        self.finished.emit()
-        self.close()
-    def mousePressEvent(self, _event):
-        self._finish()
-    def keyPressEvent(self, _event):
-        self._finish()
-    def paintEvent(self, _event):
-        pa = QPainter(self)
-        pa.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
-        t = time.time() - self._t0
-        paint_newyear(pa, self.rect(), t)
-        prog = min(1.0, t / 4.2)  # 游 4.2 秒到画面中央，剩下 0.8 秒停顿展示
-        ease = 1 - (1 - prog) ** 2
-        cx = -140 + (w / 2 + 140) * ease
-        cy = h * 0.52 + math.sin(t * 2.2) * 22
-        # 水波纹
-        for i in range(4):
-            ph = (t * 0.7 + i / 4) % 1.0
-            pa.setBrush(Qt.NoBrush)
-            pa.setPen(QPen(QColor(255, 220, 150, int(175 * (1 - ph))), 3))
-            rw = 70 + ph * 240
-            pa.drawEllipse(QPointF(cx, cy + 78), rw, rw * 0.22)
-        # 泡泡（从鱼嘴冒出上升）
-        rng = random.Random(7)
-        for i in range(22):
-            bt = (t * 0.4 + i / 22) % 1.0
-            bx = cx + 92 + math.sin((t + i) * 3) * 10 + rng.uniform(-8, 8)
-            by = cy - 6 - bt * 180
-            pa.setBrush(QBrush(QColor(255, 255, 255, int(130 * (1 - bt)))))
-            pa.setPen(QPen(QColor(255, 240, 210, int(220 * (1 - bt))), 2))
-            pa.drawEllipse(QPointF(bx, by), 5 + bt * 13, 5 + bt * 13)
-        _draw_fat_fish(pa, cx, cy, 86, math.sin(t * 6))
-        pa.setPen(QColor(255, 233, 196))
-        pa.setFont(QFont("Microsoft YaHei", 30, QFont.Bold))
-        pa.drawText(QRectF(0, h * 0.68, w, 52), Qt.AlignHCenter, "卡密后台 · 2027")
-        pa.setFont(QFont("Microsoft YaHei", 13))
-        pa.setPen(QColor(255, 217, 138, 210))
-        pa.drawText(QRectF(0, h * 0.68 + 56, w, 30), Qt.AlignHCenter, "小肥鱼来啦，点击跳过")
-
+        if self._bg_cache is None or self._bg_size != self.size():
+            pm = QPixmap(self.size())
+            pm.fill(Qt.transparent)
+            pa = QPainter(pm)
+            pa.setRenderHint(QPainter.Antialiasing)
+            paint_newyear(pa, self.rect(), 0.0)
+            pa.end()
+            self._bg_cache, self._bg_size = pm, self.size()
+        QPainter(self).drawPixmap(0, 0, self._bg_cache)
 
 def apply_dark_titlebar(widget):
     """Windows 标题栏改深酒红+奶油金字（DWM）；非 Windows/旧系统静默降级不报错。"""
@@ -1623,46 +1503,261 @@ def is_newer(latest, current=ADMIN_VERSION):
     n = max(len(a), len(b))
     return a + (0,) * (n - len(a)) > b + (0,) * (n - len(b))
 
+# ---------- 多路连接（直连被 SNI 干扰时自动换路） ----------
+# eu.cc 等后缀在部分宽带会被 SNI 干扰：TCP 能连、TLS 握手超时，浏览器靠 VPN 才通。
+# 客户端依次尝试：上次成功路线 -> 直连 -> 系统代理 -> 本地代理端口探测 -> 备用域名，
+# 连接/握手阶段失败才换路（请求还没发出去，换路不会重复出卡）；读超时不换路防重复。
+CONFIG_FILE = BASE_DIR / "kami_admin_config.json"   # 可选：{"backup_servers":["https://备用域名"],"proxy":"http://127.0.0.1:7890"}
+CRED_FILE = BASE_DIR / ".kami_admin_cred.json"
+_LOCAL_PROXY_PORTS = [7890, 7897, 10809, 10808, 1080, 8080, 8888, 33210, 20171, 20172, 6152, 1087, 7891, 9090]
+_last_good = {"server": "", "proxy": None}  # proxy: ""=直连, None=未定, 其它=代理地址
+
+def _load_config():
+    try:
+        d = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+def _save_last_good():
+    try:
+        cfg = _load_config(); cfg["last_good"] = dict(_last_good)
+        CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception:
+        pass
+
+def _backup_servers(primary):
+    cfg = _load_config()
+    out = []
+    for v in (cfg.get("backup_servers") or []):
+        v = str(v).strip().rstrip("/")
+        if v and v != primary and v not in out:
+            out.append(v)
+    for v in os.environ.get("KAMI_BACKUP_SERVERS", "").split(","):
+        v = v.strip().rstrip("/")
+        if v and v != primary and v not in out:
+            out.append(v)
+    return out
+
+def _opener_for(proxy):
+    """proxy: ''=强制直连；'system'=系统/环境代理；其它=http 代理地址"""
+    if proxy == "":
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    if proxy == "system":
+        return urllib.request.build_opener(urllib.request.ProxyHandler())
+    return urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+
 def _no_proxy_opener():
-    """绕过系统代理/VPN 环境变量，直连服务器（浏览器能开、后台连不上多是残留代理带偏）"""
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return _opener_for("")
 
 def _err_desc(e):
-    """把连接异常翻成带真实原因的短句"""
     reason = getattr(e, "reason", None)
     detail = str(reason) if reason else str(e)
     return f"{type(e).__name__}: {detail}"[:160]
 
+def _is_connect_failure(e):
+    """True=请求还没发出去（DNS/连接/TLS握手失败），换路重试安全；读超时返回 False。"""
+    if isinstance(e, urllib.error.HTTPError):
+        return False
+    txt = (str(getattr(e, "reason", e)) + " " + type(e).__name__).lower()
+    return any(k in txt for k in ("handshake", "ssl", "certificate", "timed out", "timeout",
+        "connection refused", "connection reset", "connection aborted", "name or service",
+        "getaddrinfo", "nodename", "unreachable", "eof occurred", "remote end closed"))
 
-def fetch_admin_version(server, timeout=6):
-    """请求服务端公开接口 /admin-version；失败返回 None，不抛异常"""
-    url = (server or "").strip().rstrip("/") + "/admin-version"
-    req = urllib.request.Request(url, headers={"Accept": "application/json",
-        "User-Agent": "kami-admin/" + ADMIN_VERSION})
+def _probe_local_proxies(limit=3):
+    """并行探测常见本地代理端口（Clash/v2ray 等混合端口支持 http 代理），只探 127.0.0.1。"""
+    found = []
+    def probe(port):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.35):
+                found.append(port)
+        except Exception:
+            pass
+    ts = [threading.Thread(target=probe, args=(pt,), daemon=True) for pt in _LOCAL_PROXY_PORTS]
+    for t in ts: t.start()
+    for t in ts: t.join(0.6)
+    return [f"http://127.0.0.1:{pt}" for pt in sorted(found)[:limit]]
+
+def _routes(primary):
+    """生成 (server, proxy, 路线名) 尝试序列，去重；上次成功的排最前。"""
+    cfg = _load_config()
+    if not _last_good["server"] and isinstance(cfg.get("last_good"), dict):
+        _last_good.update({k: cfg["last_good"].get(k) for k in ("server", "proxy")})
+    seq, seen = [], set()
+    def add(server, proxy, name):
+        if server and (server, proxy) not in seen:
+            seen.add((server, proxy)); seq.append((server, proxy, name))
+    if _last_good["server"]:
+        add(_last_good["server"], _last_good["proxy"] or "", "上次成功路线")
+    add(primary, "", "直连")
+    if str(cfg.get("proxy") or "").strip():
+        add(primary, str(cfg["proxy"]).strip(), "配置代理")
+    if urllib.request.getproxies():
+        add(primary, "system", "系统代理")
+    return seq
+
+def _open_multi(primary, path, data=None, headers=None, timeout=8, idempotent=True):
+    """多路尝试打开 URL，返回 (响应字节, 实际server)。全部失败抛最后一个异常并附尝试记录。"""
+    primary = (primary or DEFAULT_SERVER).strip().rstrip("/")
+    servers = [primary] + _backup_servers(primary)
+    attempts, last_err = [], None
+    route_lists = []
+    base = _routes(primary)
+    route_lists.append(base)
+    # 备用域名同样走直连/系统代理
+    for srv in servers[1:]:
+        route_lists.append([(srv, "", "备用域名直连")] +
+                           ([(srv, "system", "备用域名系统代理")] if urllib.request.getproxies() else []))
+    tried_local = False
+    idx = 0
+    while idx < len(route_lists):
+        for server, proxy, name in route_lists[idx]:
+            req = urllib.request.Request(server + path, data=data,
+                headers=headers or {}, method="POST" if data is not None else "GET")
+            try:
+                with _opener_for(proxy).open(req, timeout=timeout) as resp:
+                    body = resp.read()
+                if _last_good["server"] != server or _last_good["proxy"] != proxy:
+                    _last_good.update(server=server, proxy=proxy); _save_last_good()
+                return body, server
+            except urllib.error.HTTPError as e:
+                # 服务器有响应（哪怕 401/404）：路线是通的，把响应体交回上层判断
+                _last_good.update(server=server, proxy=proxy); _save_last_good()
+                return e.read(), server
+            except Exception as e:
+                last_err = e; attempts.append(f"{name}({server})失败:{_err_desc(e)}")
+                if not idempotent and not _is_connect_failure(e):
+                    e.attempts = attempts; raise
+        idx += 1
+        if idx == 1 and not tried_local:
+            # 主域名直连/系统代理都不通，再探测本地代理端口插队尝试
+            tried_local = True
+            locals_ = _probe_local_proxies()
+            if locals_:
+                route_lists.insert(1, [(primary, px, "本地代理" + px.rsplit(":", 1)[-1]) for px in locals_])
+    if last_err is not None:
+        last_err.attempts = attempts
+        raise last_err
+    raise IOError("没有可尝试的连接路线")
+
+def _conn_error_text(e):
+    attempts = getattr(e, "attempts", []) or []
+    lines = ["连接不上云验证服务器，已自动尝试：" + ("；".join(attempts) if attempts else _err_desc(e)),
+             "多半是当前宽带对该域名做了 TLS/SNI 干扰。解决办法（任一）：",
+             "1) 开 VPN 全局/TUN 模式（只开浏览器插件不够，后台走不到）；",
+             "2) 开 Clash/v2ray 等本地代理后重试，后台会自动探测端口；",
+             "3) 给服务器绑一个备用域名（非 eu.cc），写进程序目录 kami_admin_config.json 的 backup_servers，后台自动切换。"]
+    return "\n".join(lines)
+
+# ---------- 机器码绑定记密码 ----------
+def machine_code():
+    """本机机器码：Windows 读 MachineGuid，其它系统用主机名+用户名；只返回哈希。"""
+    raw = ""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography") as k:
+                raw = str(winreg.QueryValueEx(k, "MachineGuid")[0])
+        except Exception:
+            raw = ""
+    if not raw:
+        raw = socket.gethostname() + "|" + os.environ.get("USERNAME", os.environ.get("USER", ""))
+    return hashlib.sha256(("kami-admin|" + raw).encode()).hexdigest()
+
+def _dpapi(data, protect=True):
+    """Windows DPAPI 加/解密（绑定当前 Windows 用户+机器码熵）；失败返回 None。"""
+    if sys.platform != "win32":
+        return None
     try:
-        with _no_proxy_opener().open(req, timeout=timeout) as resp:
-            out = json.loads(resp.read().decode("utf-8"))
+        import ctypes, ctypes.wintypes as wt
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wt.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+        def blob(b):
+            buf = ctypes.create_string_buffer(b, len(b))
+            return DATA_BLOB(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
+        src, _b1 = blob(data)
+        ent, _b2 = blob(bytes.fromhex(machine_code()))
+        out = DATA_BLOB()
+        fn = ctypes.windll.crypt32.CryptProtectData if protect else ctypes.windll.crypt32.CryptUnprotectData
+        if not fn(ctypes.byref(src), None, ctypes.byref(ent), None, None, 0, ctypes.byref(out)):
+            return None
+        try:
+            return ctypes.string_at(out.pbData, out.cbData)
+        finally:
+            ctypes.windll.kernel32.LocalFree(out.pbData)
+    except Exception:
+        return None
+
+def _fallback_crypt(data):
+    """非 Windows 兜底：机器码派生密钥流异或（换机器解不开）；Windows 走 DPAPI 不用这个。"""
+    key = hashlib.sha256(("kami-cred|" + machine_code()).encode()).digest()
+    out, i = bytearray(), 0
+    while len(out) < len(data):
+        out += hashlib.sha256(key + i.to_bytes(4, "big")).digest(); i += 1
+    return bytes(a ^ b for a, b in zip(data, out))
+
+def save_remembered(server, password):
+    if not password:
+        return
+    plain = json.dumps({"server": server, "password": password}).encode()
+    blob = _dpapi(plain, True)
+    kind = "dpapi"
+    if blob is None:
+        blob, kind = _fallback_crypt(plain), "machine"
+    try:
+        CRED_FILE.write_text(json.dumps({"machine": machine_code()[:16], "kind": kind,
+            "blob": base64.b64encode(blob).decode()}), encoding="utf-8")
+    except Exception:
+        pass
+
+def load_remembered():
+    """返回 (server, password)；无记录/换了设备/解不开返回 ('','')。"""
+    try:
+        d = json.loads(CRED_FILE.read_text(encoding="utf-8"))
+        if d.get("machine") != machine_code()[:16]:
+            return "", ""
+        blob = base64.b64decode(d["blob"])
+        plain = _dpapi(blob, False) if d.get("kind") == "dpapi" else _fallback_crypt(blob)
+        obj = json.loads(plain.decode())
+        return obj.get("server", ""), obj.get("password", "")
+    except Exception:
+        return "", ""
+
+def clear_remembered():
+    try:
+        CRED_FILE.unlink()
+    except Exception:
+        pass
+
+def fetch_admin_version(server, timeout=8):
+    """请求 /admin-version（多路自动切换）；失败返回 None，不抛异常"""
+    try:
+        body, _srv = _open_multi(server, "/admin-version",
+            headers={"Accept": "application/json", "User-Agent": "kami-admin/" + ADMIN_VERSION},
+            timeout=timeout, idempotent=True)
+        out = json.loads(body.decode("utf-8"))
         return out if isinstance(out, dict) and out.get("version") else None
     except Exception:
         return None
 
 def download_resume(url, dest, progress=None, retries=6):
-    """断点续传下载到 dest（.part 中转）；progress(done,total)；成功返回 True"""
+    """断点续传下载（直连->系统代理->本地代理自动换）；progress(done,total)"""
     dest = Path(dest); part = dest.with_suffix(dest.suffix + ".part")
+    proxies = [""] + (["system"] if urllib.request.getproxies() else []) + _probe_local_proxies()
     last_err = None
     for attempt in range(retries):
+        proxy = proxies[min(attempt, len(proxies) - 1)] if proxies else ""
         try:
             done = part.stat().st_size if part.exists() else 0
             headers = {"User-Agent": "kami-admin/" + ADMIN_VERSION}
             if done:
                 headers["Range"] = f"bytes={done}-"
             req = urllib.request.Request(url, headers=headers)
-            with _no_proxy_opener().open(req, timeout=30) as resp:
-                if done and resp.status == 200:  # 服务器不支持续传，从头来
+            with _opener_for(proxy).open(req, timeout=30) as resp:
+                if done and resp.status == 200:
                     done = 0
                 total = done + int(resp.headers.get("Content-Length") or 0)
-                mode = "ab" if done else "wb"
-                with open(part, mode) as f:
+                with open(part, "ab" if done else "wb") as f:
                     while True:
                         chunk = resp.read(262144)
                         if not chunk:
@@ -1676,8 +1771,20 @@ def download_resume(url, dest, progress=None, retries=6):
             return True
         except Exception as e:
             last_err = e
-            time.sleep(min(2 * (attempt + 1), 8))
+            time.sleep(min(1 + attempt, 5))
     raise IOError(f"下载失败：{_err_desc(last_err) if last_err else '未知错误'}")
+
+class _Worker(QThread):
+    """通用后台任务：fn(progress_cb) 在子线程跑，done 回主线程，界面不卡。"""
+    done = Signal(object)
+    progress = Signal(str)
+    def __init__(self, fn):
+        super().__init__(); self._fn = fn
+    def run(self):
+        try:
+            self.done.emit((True, self._fn(lambda t: self.progress.emit(t))))
+        except Exception as e:
+            self.done.emit((False, e))
 
 class _UpdateChecker(QThread):
     done = Signal(object)
@@ -1817,6 +1924,11 @@ class Admin(QMainWindow):
         self._resize_pos = None
         self.last_keys = []
         self._syncing_sel = False
+        self._busy = False
+        self._refreshing = False
+        self._workers = []
+        self._action_btns = []
+        self._last_status = None
         self.resize(900, 680)
         w = NewYearWidget()
         w.setObjectName("root")
@@ -1825,7 +1937,8 @@ class Admin(QMainWindow):
         lay.setSpacing(9)
         r = QHBoxLayout()
         r.addWidget(QLabel("云验证地址"))
-        self.server = QLineEdit(DEFAULT_SERVER)
+        _saved_server, _saved_pw = load_remembered()
+        self.server = QLineEdit(_saved_server or DEFAULT_SERVER)
         r.addWidget(self.server)
         r.addWidget(QLabel(f"v{ADMIN_VERSION}"))
         self.update_btn = QPushButton("检查更新")
@@ -1834,10 +1947,14 @@ class Admin(QMainWindow):
         lay.addLayout(r)
         r = QHBoxLayout()
         r.addWidget(QLabel("后台密码"))
-        self.password = QLineEdit()
+        self.password = QLineEdit(_saved_pw)
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("填你的后台密码（只存内存，不落盘）")
+        self.password.setPlaceholderText("填你的后台密码（验证成功后本机记住，下次不用再输）")
         r.addWidget(self.password)
+        self.clear_cred_btn = QPushButton("清除记忆")
+        self.clear_cred_btn.setToolTip("删掉本机记住的后台密码，下次打开需重新输入")
+        self.clear_cred_btn.clicked.connect(self._clear_cred)
+        r.addWidget(self.clear_cred_btn)
         lay.addLayout(r)
         lay.addWidget(QLabel("选时长档位（每张卡只对应一个档位）："))
         self.picker = TierPicker(self)
@@ -1847,6 +1964,12 @@ class Admin(QMainWindow):
         self.count = QSpinBox()
         self.count.setRange(1, 1000)
         self.count.setValue(1)
+        self.count.setSingleStep(1)
+        self.count.setKeyboardTracking(False)
+        self.count.setToolTip("可直接输入数量（1-1000），也可点上下箭头")
+        self.count.setMinimumWidth(110)
+        if self.count.lineEdit():
+            self.count.lineEdit().setPlaceholderText("输入数量")
         r.addWidget(self.count)
         r.addWidget(QLabel("备注（可空）"))
         self.note = QLineEdit()
@@ -1858,12 +1981,16 @@ class Admin(QMainWindow):
         btn.setMinimumHeight(48)
         glass_shadow(btn)
         btn.clicked.connect(self.gen)
+        self.gen_btn = btn
+        self._action_btns.append(btn)
         lay.addWidget(btn)
         r = QHBoxLayout()
         for label, fn in [("一键复制全部新卡", self.copy_all_new), ("复制选中卡密", self.copy_key),
                           ("刷新状态", self.refresh_main)]:
             b = QPushButton(label)
             b.clicked.connect(fn)
+            if label == "刷新状态":
+                self._action_btns.append(b)
             r.addWidget(b)
         lay.addLayout(r)
         r = QHBoxLayout()
@@ -1894,6 +2021,7 @@ class Admin(QMainWindow):
             if label == "删除选中":
                 b.setObjectName("delBtn")
             b.clicked.connect(fn)
+            self._action_btns.append(b)
             r.addWidget(b)
         lay.addLayout(r)
         self.msg = QLabel("")
@@ -1910,7 +2038,7 @@ class Admin(QMainWindow):
         QApplication.instance().installEventFilter(self)  # 边缘拉伸缩放
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_main)
-        self.timer.start(15000)
+        self.timer.start(30000)  # 30秒自动刷新，忙时跳过不排队
         self.refresh_main()
         QTimer.singleShot(1500, lambda: self.check_update(manual=False))
 
@@ -2048,53 +2176,99 @@ class Admin(QMainWindow):
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         QApplication.quit()
 
-    def call(self, path, extra=None):
-        payload = {"admin_password": self.password.text()}
+    # ----- 异步骨架：所有网络请求在子线程，主线程只更新界面 -----
+    def _set_busy(self, busy, text=""):
+        self._busy = busy
+        for b in self._action_btns:
+            b.setEnabled(not busy)
+        if text:
+            self.msg.setText(text)
+        if busy:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+        else:
+            QApplication.restoreOverrideCursor()
+
+    def _run(self, label, fn, on_done):
+        if self._busy:
+            self.msg.setText("上一个操作还在进行中，稍等一下…")
+            return
+        self._set_busy(True, label + "…")
+        wk = _Worker(fn)
+        self._workers.append(wk)
+        wk.progress.connect(lambda t: self.msg.setText(t))
+        def _done(res):
+            if wk in self._workers:
+                self._workers.remove(wk)
+            self._set_busy(False)
+            on_done(res[0], res[1])
+        wk.done.connect(_done)
+        wk.start()
+
+    def _clear_cred(self):
+        clear_remembered()
+        self.password.clear()
+        self.msg.setText("已清除本机记住的密码，下次打开需重新输入。")
+
+    def _call_sync(self, server, password, path, extra=None):
+        payload = {"admin_password": password}
         payload.update(extra or {})
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(self.server.text().strip().rstrip("/") + path, data=data,
-            headers={"Content-Type": "application/json", "Accept": "application/json",
-                     "X-Admin-Password": self.password.text(),
-                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"},
-            method="POST")
+        headers = {"Content-Type": "application/json", "Accept": "application/json",
+                   "X-Admin-Password": password,
+                   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"}
+        idempotent = path in ("/admin/list",)
         try:
-            with _no_proxy_opener().open(req, timeout=15) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            try:
-                return json.loads(e.read().decode("utf-8"))
-            except Exception:
-                return {"ok": False, "error": f"云验证服务器返回错误（状态码 {e.code}）"}
+            body, used = _open_multi(server, path, data=data, headers=headers,
+                                     timeout=10, idempotent=idempotent)
         except Exception as e:
-            return {"ok": False, "error": f"连接不上云验证服务器（{_err_desc(e)}）"}
+            if not idempotent and not _is_connect_failure(e):
+                return {"ok": False, "error": "请求已发出但没等到回音，结果不确定：先点「刷新状态」看卡有没有生成，别重复点生成。\n" + _err_desc(e)}
+            return {"ok": False, "error": _conn_error_text(e)}
+        try:
+            out = json.loads(body.decode("utf-8"))
+        except Exception:
+            return {"ok": False, "error": "云验证服务器返回了看不懂的内容，请重试。"}
+        if isinstance(out, dict) and out.get("ok"):
+            save_remembered(used, password)
+        return out
 
     def gen(self):
-        if not self.password.text():
+        password = self.password.text()
+        if not password:
             self.msg.setText("先填后台密码。")
             return
-        tier = self.picker.tier()
-        out = self.call("/admin/create", {"tier": tier, "count": self.count.value(), "note": self.note.text()})
-        if out.get("ok"):
-            keys = out.get("keys", [])
-            self.last_keys = keys
-            hist = load_hist()
-            now = time.strftime("%Y-%m-%d %H:%M")
-            for k in keys:
-                norm = "".join(ch for ch in k.upper() if ch.isalnum())
-                hist.append({"key": k, "id": hashlib.sha256(norm.encode()).hexdigest()[:12],
-                             "tier": tier, "note": self.note.text(), "created": now})
-            save_hist(hist)
-            try:
-                with (BASE_DIR / "生成的卡密.txt").open("a", encoding="utf-8") as fh:
-                    for k in keys:
-                        fh.write(f"{now} [{TIER_LABEL[tier]}] {k}\n")
-            except Exception:
-                pass
-            self.msg.setText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡，已进表格，点「一键复制全部新卡」复制发送。")
-            self.refresh_main()
-        else:
-            self.msg.setText(server_hint(out))
-            QMessageBox.warning(self, "生成失败", server_hint(out))
+        self.count.interpretText()
+        tier, count, note = self.picker.tier(), self.count.value(), self.note.text()
+        server = self.server.text().strip() or DEFAULT_SERVER
+        def work(_prog):
+            return self._call_sync(server, password, "/admin/create",
+                                   {"tier": tier, "count": count, "note": note})
+        def done(ok, out):
+            if not ok:
+                out = {"ok": False, "error": str(out)}
+            if out.get("ok"):
+                keys = out.get("keys", [])
+                self.last_keys = keys
+                hist = load_hist()
+                now = time.strftime("%Y-%m-%d %H:%M")
+                for k in keys:
+                    norm = "".join(ch for ch in k.upper() if ch.isalnum())
+                    hist.append({"key": k, "id": hashlib.sha256(norm.encode()).hexdigest()[:12],
+                                 "tier": tier, "note": note, "created": now})
+                save_hist(hist)
+                try:
+                    with (BASE_DIR / "生成的卡密.txt").open("a", encoding="utf-8") as fh:
+                        for k in keys:
+                            fh.write(f"{now} [{TIER_LABEL[tier]}] {k}\n")
+                except Exception:
+                    pass
+                self.msg.setText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡，已进表格，点「一键复制全部新卡」复制发送。")
+                self._render_table(self._last_status)
+                self.refresh_main()
+            else:
+                self.msg.setText(server_hint(out).split("\n")[0])
+                QMessageBox.warning(self, "生成失败", server_hint(out))
+        self._run(f"正在生成 {count} 张【{TIER_LABEL[tier]}】卡", work, done)
 
     def selected_keys(self):
         rows = sorted({idx.row() for idx in self.table.selectedIndexes()})
@@ -2143,28 +2317,38 @@ class Admin(QMainWindow):
         QApplication.clipboard().setText("\n".join(self.last_keys))
         self.msg.setText(f"已复制全部 {len(self.last_keys)} 张新卡。")
 
-    def _act_many(self, path, extra, verb):
-        """对所有选中卡逐个执行，带进度；返回 (成功keys, 失败数)。"""
+    def _act_many(self, path, extra, verb, after=None):
         keys = self.selected_keys()
         if not keys:
             self.msg.setText("先在表格里选中卡（可点「全选」）")
-            return [], 0
-        ok_keys, fail = [], 0
-        for i, key in enumerate(keys, 1):
-            self.msg.setText(f"{verb}中… {i}/{len(keys)}")
-            QApplication.processEvents()
-            out = self.call(path, {"key": key, **extra})
-            if out.get("ok"):
-                ok_keys.append(key)
+            return
+        password = self.password.text()
+        server = self.server.text().strip() or DEFAULT_SERVER
+        def work(prog):
+            ok_keys, fail, last_err = [], 0, ""
+            for i, key in enumerate(keys, 1):
+                prog(f"{verb}中… {i}/{len(keys)}")
+                out = self._call_sync(server, password, path, {"key": key, **extra})
+                if out.get("ok"):
+                    ok_keys.append(key)
+                else:
+                    fail += 1
+                    last_err = server_hint(out)
+            return ok_keys, fail, last_err
+        def done(ok, res):
+            if not ok:
+                self.msg.setText(f"{verb}失败：{res}")
+                return
+            ok_keys, fail, last_err = res
+            if fail:
+                first = last_err.splitlines()[0] if last_err else ""
+                self.msg.setText(f"{verb}完成：成功 {len(ok_keys)} 张，失败 {fail} 张（{first}）")
             else:
-                fail += 1
-                last_err = server_hint(out)
-        if fail:
-            self.msg.setText(f"{verb}完成：成功 {len(ok_keys)} 张，失败 {fail} 张（{last_err}）")
-        else:
-            self.msg.setText(f"{verb}完成：共 {len(ok_keys)} 张")
-        self.refresh_main()
-        return ok_keys, fail
+                self.msg.setText(f"{verb}完成：共 {len(ok_keys)} 张")
+            if after:
+                after(ok_keys)
+            self.refresh_main()
+        self._run(f"{verb}中… 0/{len(keys)}", work, done)
 
     def toggle_disable(self):
         self._act_many("/admin/disable", {}, "禁用/启用")
@@ -2196,46 +2380,69 @@ class Admin(QMainWindow):
         if QMessageBox.question(self, "删除卡密",
                 f"确定删除选中的 {len(keys)} 张卡？\n删除后立即失效且不可恢复。\n\n{preview}") != QMessageBox.Yes:
             return
-        ok_keys, _ = self._act_many("/admin/delete", {}, "删除")
-        if ok_keys:
-            gone = set(ok_keys)
-            save_hist([h for h in load_hist() if h.get("key") not in gone])
-            self.refresh_main()
+        def after(ok_keys):
+            if ok_keys:
+                gone = set(ok_keys)
+                save_hist([h for h in load_hist() if h.get("key") not in gone])
+        self._act_many("/admin/delete", {}, "删除", after=after)
+
+    def _render_table(self, status=None):
+        hist = load_hist()
+        status = status or {}
+        keep_sel = set(self.selected_keys()) if hasattr(self, "table") else set()
+        self.table.setUpdatesEnabled(False)
+        try:
+            self.table.setRowCount(len(hist))
+            for i, h in enumerate(hist):
+                st = status.get(h.get("id")) or status.get("hint:" + "".join(ch for ch in h.get("key", "").upper() if ch.isalnum())[-4:], {})
+                tier = st.get("tier") or h.get("tier", "")
+                vals = [h.get("key", ""), TIER_LABEL.get(tier, tier or "-"), fmt_remaining(st),
+                        status_text(st), st.get("created") or h.get("created", ""),
+                        st.get("activated") or "未激活",
+                        "永久" if st.get("permanent") else (st.get("expires") or "-"),
+                        h.get("note", "")]
+                for j, v in enumerate(vals):
+                    self.table.setItem(i, j, QTableWidgetItem(str(v)))
+            if keep_sel:
+                self.table.blockSignals(True)
+                for i, h in enumerate(hist):
+                    if h.get("key") in keep_sel:
+                        self.table.selectRow(i)
+                self.table.blockSignals(False)
+        finally:
+            self.table.setUpdatesEnabled(True)
+        self._sync_sel_info()
 
     def refresh_main(self):
-        hist = load_hist()
-        status = {}
-        if self.server.text().strip() and self.password.text():
-            out = self.call("/admin/list")
-            if out.get("ok"):
+        self._render_table(self._last_status)
+        password = self.password.text()
+        server = self.server.text().strip()
+        if not server or not password or self._busy or self._refreshing:
+            return
+        self._refreshing = True
+        wk = _Worker(lambda _p: self._call_sync(server, password, "/admin/list"))
+        self._workers.append(wk)
+        def done(res):
+            self._refreshing = False
+            if wk in self._workers:
+                self._workers.remove(wk)
+            ok, out = res
+            if ok and isinstance(out, dict) and out.get("ok"):
+                status = {}
                 for row in out.get("rows", []):
                     if row.get("id"):
                         status[row["id"]] = row
                     if row.get("key_hint"):
                         status["hint:" + row["key_hint"]] = row
-                self.msg.setText("状态已刷新 " + time.strftime("%H:%M:%S"))
-            else:
-                self.msg.setText(server_hint(out))
-        keep_sel = set(self.selected_keys()) if hasattr(self, "table") else set()
-        self.table.setRowCount(len(hist))
-        for i, h in enumerate(hist):
-            st = status.get(h.get("id")) or status.get("hint:" + "".join(ch for ch in h.get("key", "").upper() if ch.isalnum())[-4:], {})
-            tier = st.get("tier") or h.get("tier", "")
-            vals = [h.get("key", ""), TIER_LABEL.get(tier, tier or "-"), fmt_remaining(st),
-                    status_text(st), st.get("created") or h.get("created", ""),
-                    st.get("activated") or "未激活",
-                    "永久" if st.get("permanent") else (st.get("expires") or "-"),
-                    h.get("note", "")]
-            for j, v in enumerate(vals):
-                self.table.setItem(i, j, QTableWidgetItem(str(v)))
-        self.table.resizeColumnsToContents()
-        if keep_sel:
-            self.table.blockSignals(True)
-            for i, h in enumerate(hist):
-                if h.get("key") in keep_sel:
-                    self.table.selectRow(i)
-            self.table.blockSignals(False)
-        self._sync_sel_info()
+                self._last_status = status
+                self._render_table(status)
+                if not self._busy:
+                    self.msg.setText("状态已刷新 " + time.strftime("%H:%M:%S"))
+            elif not self._busy:
+                err = server_hint(out) if ok and isinstance(out, dict) else str(out)
+                self.msg.setText(err.split("\n")[0])
+        wk.done.connect(done)
+        wk.start()
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
@@ -2244,7 +2451,5 @@ if __name__ == "__main__":
     app.setStyleSheet(GLASS_QSS)
     app.setWindowIcon(app_icon())
     w = Admin()
-    splash = FatFishSplash()
-    splash.finished.connect(w.show)
-    splash.show()
+    w.show()  # 无启动页，直接进主界面
     sys.exit(app.exec())
