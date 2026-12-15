@@ -9,9 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
-// 卡密后台手机版 v1.4.2：功能对齐桌面后台
-// 统一主题（与混剪/桌面同一套）：科技深蓝 #050B1E→#0A1F44→#0E3A6E
-// 正交网格+光晕+粒子（去斜纹）；冰白 #F2F7FF/浅青/主蓝 #2563EB/青 #22D3EE；
+// 卡密后台手机版 v1.4.3：功能对齐桌面后台
+// 统一主题（与混剪/桌面同一套）：渐变浅蓝 #EFF8FF→#D3EBFF→#AEDBF8
+// 正交网格+光晕+粒子（去斜纹）；深蓝字 #12314E/主蓝 #2563EB/青蓝 #0284C7；
 // 字体系统默认中文（不打包字体）；按钮胶囊高48、卡片圆角24、
 // 输入框圆角20高48、间距8。液态玻璃组件规格依据
 // liquidglass.onemorethink.dev/docs/action-button：material clear/tinted、
@@ -20,16 +20,16 @@ import 'package:open_filex/open_filex.dart';
 // POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
 
 // ---------- 设计令牌（与混剪/桌面统一） ----------
-const _deepBlue = Color(0xFF050B1E); // 科技深蓝·底
-const _midBlue = Color(0xFF0A1F44); // 科技深蓝·中
-const _bgBlue = Color(0xFF0E3A6E); // 科技深蓝·亮
-const _ice = Color(0xFFF2F7FF); // 冰白
-const _lightCyan = Color(0xFFA5F3FC); // 浅青
+const _deepBlue = Color(0xFFEFF8FF); // 渐变浅蓝·顶
+const _midBlue = Color(0xFFD3EBFF); // 渐变浅蓝·中（弹窗/下拉底）
+const _bgBlue = Color(0xFFAEDBF8); // 渐变浅蓝·底
+const _ice = Color(0xFF12314E); // 深蓝字（浅底可读）
+const _lightCyan = Color(0xFF0369A1); // 次字/标签
 const _primary = Color(0xFF2563EB); // 主蓝
 const _primaryTint60 = Color(0x992563EB); // 主蓝 tint 0.6
-const _cyan = Color(0xFF22D3EE); // 青
-const _cardBg = Color(0x26F2F7FF);
-const _appVersion = '1.4.2'; // 本机版本，查 /app-version 比对
+const _cyan = Color(0xFF0284C7); // 青蓝强调
+const _cardBg = Color(0x99FFFFFF);
+const _appVersion = '1.4.3'; // 本机版本，查 /app-version 比对
 const _gap = 8.0; // 统一间距
 const _cardRadius = 24.0; // 卡片圆角
 const _inputRadius = 20.0; // 输入框圆角
@@ -54,9 +54,9 @@ enum GlassSize {
 ThemeData _appTheme() {
   const capsule = StadiumBorder(); // 胶囊
   return ThemeData(
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     scaffoldBackgroundColor: _deepBlue,
-    colorScheme: const ColorScheme.dark(
+    colorScheme: const ColorScheme.light(
       primary: _primary,
       secondary: _cyan,
       surface: _midBlue,
@@ -73,7 +73,7 @@ ThemeData _appTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: _primaryTint60, // tinted tint0.6
-        foregroundColor: _ice,
+        foregroundColor: Colors.white,
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: capsule,
@@ -128,7 +128,7 @@ ThemeData _appTheme() {
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith(
           (st) => st.contains(WidgetState.selected) ? _primary : Colors.transparent),
-      checkColor: const WidgetStatePropertyAll(_ice),
+      checkColor: const WidgetStatePropertyAll(Colors.white),
       side: const BorderSide(color: _cyan),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
@@ -257,7 +257,7 @@ letterSpacing: 4)),
 const Align(
 alignment: Alignment(0, 0.78),
 child: Text('点任意处跳过',
-style: TextStyle(color: Color(0x99F2F7FF), fontSize: 13)),
+style: TextStyle(color: Color(0x9912314E), fontSize: 13)),
 ),
 ]),
 ),
@@ -545,7 +545,7 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0x9922D3EE), // 色散·青边
+        ..color = const Color(0x990284C7), // 色散·青边
     );
     canvas.restore();
     // 边缘镜面高光：左上峰值0.8→右下衰减到近0（45°光向）
@@ -631,7 +631,7 @@ class GlassButton extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, color: _ice, size: h * 0.42),
+                      Icon(icon, color: material == GlassMaterial.tinted ? Colors.white : _ice, size: h * 0.42),
                       const SizedBox(width: _gap),
                     ],
                     Flexible(
@@ -640,7 +640,7 @@ class GlassButton extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: _ice,
+                          color: material == GlassMaterial.tinted ? Colors.white : _ice,
                           fontSize: fs,
                           fontWeight: FontWeight.w600,
                         ),
@@ -831,8 +831,8 @@ class _GlassActionButtonState extends State<GlassActionButton>
                                     key: ValueKey(_label),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: _ice,
+                                    style: TextStyle(
+                                      color: widget.material == GlassMaterial.tinted ? Colors.white : _ice,
                                       fontSize: 17,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -845,13 +845,13 @@ class _GlassActionButtonState extends State<GlassActionButton>
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: _ice),
+                                      strokeWidth: 2, color: Colors.white),
                                 ),
                               ],
                               if (_state == _ActionState.success) ...[
                                 const SizedBox(width: _gap),
                                 const Icon(Icons.check,
-                                    color: _ice, size: 20),
+                                    color: Colors.white, size: 20),
                               ],
                             ],
                           ),
@@ -922,7 +922,7 @@ class _BridgePainter extends CustomPainter {
       old.t != t || old.height != height;
 }
 
-// ---------- 科技版背景 ----------
+// ---------- 渐变浅蓝背景 ----------
 class TechBg extends StatelessWidget {
 const TechBg({super.key});
 @override
@@ -940,7 +940,7 @@ try { _paint(canvas, size); } catch (_) {
 }
 void _paint(Canvas canvas, Size size) {
 final rect = Offset.zero & size;
-// 深蓝科技渐变
+// 渐变浅蓝
 canvas.drawRect(
 rect,
 Paint()
@@ -962,7 +962,7 @@ blob.$1,
 blob.$2,
 Paint()
 ..shader = RadialGradient(colors: [
-blob.$3.withValues(alpha: 0.30),
+blob.$3.withValues(alpha: 0.18),
 Colors.transparent,
 ]).createShader(Rect.fromCircle(center: blob.$1, radius: blob.$2)));
 }
@@ -988,7 +988,7 @@ final c = i % 5 == 0 ? _primary : (i % 3 == 0 ? _ice : _cyan);
 canvas.drawCircle(nodes[i], 5.5,
 Paint()..color = c.withValues(alpha: 0.16));
 canvas.drawCircle(nodes[i], 1.6 + (i % 3) * 0.7,
-Paint()..color = c.withValues(alpha: 0.85));
+Paint()..color = c.withValues(alpha: 0.35));
 }
 }
 
@@ -1464,7 +1464,7 @@ body: Stack(children: [
 const Positioned.fill(child: TechBg()),
 SafeArea(
 child: Column(children: [
-// 标题栏：高64（xl档），深蓝渐变+青线，图标按钮 md40 圆玻璃、间距8
+// 标题栏：高64（xl档），浅蓝渐变+蓝线，图标按钮 md40 圆玻璃、间距8
 Container(
 height: GlassSize.xl.height,
 padding: const EdgeInsets.symmetric(horizontal: 16),
