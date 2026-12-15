@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -258,6 +259,163 @@ canvas.restore();
 bool shouldRepaint(FatFishPainter old) => old.t!= t;
 }
 
+
+// ---------- 液态折射玻璃统一 v2（卡密红金款，boli 参数） ----------
+// 参数：圆角24 / 折射高33.6 / 折射强67.2 / 色散 / 高光0.8 / 模糊0 /
+// vibrancy1.5 / 零底色（不铺任何底色，靠背景红金渐变+图案透出来）。
+// 真 fragment shader 说明：Flutter 的 FragmentProgram 只能从 asset 加载
+// .frag 文件、还须在 pubspec 注册 shaders，且 backdrop 位移采样依赖
+// ImageFilter.shader 的 Flutter 版本；本机无 Flutter 可编译验证，单改
+// main.dart 做不了真位移。故按备选走 CustomPainter 边缘位移近似：
+// 以圆角矩形 SDF 同心内缩描边模拟折射带，强度剖面用 circleMap
+// profile=sqrt(1-(d/33.6)^2)（边缘最强、向内33.6px衰减到0），
+// 描边颜色取红→金→奶油的背景色阶模拟被弯折的背景，红/青蓝双边错位
+// 模拟色散，左上边缘镜面高光峰值0.8。vibrancy 是真做：BackdropFilter
+// 套饱和度1.5色彩矩阵；模糊0=不做模糊、清透不磨砂。
+const _lgRadius = 24.0;
+const _lgRefractHeight = 33.6; // 折射带深度(px)
+const _lgRefractAmount = 67.2; // 折射强度(boli标度，映射到边缘带峰值不透明度)
+const _lgHighlight = 0.8; // 边缘镜面高光峰值
+const _lgVibrancy = 1.5; // 背景饱和度倍率
+// 饱和度1.5色彩矩阵（luminance权重0.2126/0.7152/0.0722）
+const _lgSaturate = ColorFilter.matrix(<double>[
+  1.3937, -0.3576, -0.0361, 0, 0,
+  -0.1063, 1.1424, -0.0361, 0, 0,
+  -0.1063, -0.3576, 1.4639, 0, 0,
+  0, 0, 0, 1, 0,
+]);
+
+class LiquidGlass extends StatelessWidget {
+  const LiquidGlass({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(_lgRadius),
+      child: BackdropFilter(
+        // vibrancy1.5真饱和 + 模糊0（sigma0清透不磨砂）
+        filter: ui.ImageFilter.compose(
+          outer: _lgSaturate,
+          inner: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
+        ),
+        child: Stack(children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _LiquidGlassPainter()),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _LiquidGlassPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect =
+        RRect.fromRectAndRadius(rect, const Radius.circular(_lgRadius));
+    canvas.save();
+    canvas.clipRRect(rrect);
+    // 零底色：不铺底，只画折射边缘带
+    // SDF同心内缩描边 + circleMap剖面，模拟33.6px深的边缘位移折射
+    const steps = 14;
+    final maxDepth = math.min(_lgRefractHeight,
+        math.min(size.width, size.height) / 2);
+    final peak = (_lgRefractAmount / 67.2) * 0.42; // 强67.2→峰值0.42
+    for (var i = 0; i < steps; i++) {
+      final d = maxDepth * i / steps;
+      final x = d / _lgRefractHeight; // 0=边缘 1=带内缘
+      final profile = math.sqrt(math.max(0.0, 1 - x * x)); // circleMap
+      if (profile <= 0.01) continue;
+      final inset = rect.deflate(d);
+      final rr = RRect.fromRectAndRadius(
+          inset, Radius.circular(math.max(0.0, _lgRadius - d)));
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = maxDepth / steps + 0.8
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              _cream.withValues(alpha: peak * profile),
+              _gold.withValues(alpha: peak * 0.85 * profile),
+              const Color(0xFFFF5A3C).withValues(alpha: peak * 0.7 * profile),
+              _red.withValues(alpha: peak * 0.55 * profile),
+            ],
+            stops: const [0, 0.35, 0.7, 1],
+          ).createShader(rect),
+      );
+    }
+    // 左上斜向柔光（弱，不洗字；0.8峰值只放在边缘镜面线上）
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.16),
+            Colors.transparent,
+          ],
+          stops: const [0, 0.45],
+        ).createShader(rect),
+    );
+    canvas.restore();
+    // 色散：红边向左上错位、青蓝边向右下错位（内缩1px保证在裁剪内可见）
+    final inner = RRect.fromRectAndRadius(
+        rect.deflate(1.1), const Radius.circular(_lgRadius - 1.1));
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width / 2, size.height));
+    canvas.drawRRect(
+      inner.shift(const Offset(-1.4, -1.4)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0xB3FF2D3C),
+    );
+    canvas.restore();
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.clipRect(
+        Rect.fromLTWH(size.width / 2, 0, size.width / 2, size.height));
+    canvas.drawRRect(
+      inner.shift(const Offset(1.4, 1.4)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0x9933C8FF),
+    );
+    canvas.restore();
+    // 边缘镜面高光：左上峰值0.8→右下衰减到近0（45°光向）
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          rect.deflate(0.7), const Radius.circular(_lgRadius - 0.7)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: _lgHighlight),
+            _cream.withValues(alpha: 0.38),
+            Colors.white.withValues(alpha: 0.06),
+          ],
+          stops: const [0, 0.45, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LiquidGlassPainter old) => false;
+}
+
 // ---------- 2027 新年背景 ----------
 class NewYearBg extends StatelessWidget {
 const NewYearBg({super.key});
@@ -280,10 +438,35 @@ canvas.drawRect(
 rect,
 Paint()
 ..shader = const LinearGradient(
-begin: Alignment.topCenter,
-end: Alignment.bottomCenter,
-colors: [_wine, Color(0xFF8E1220), _red],
+begin: Alignment.topLeft,
+end: Alignment.bottomRight,
+colors: [_wine, Color(0xFF8E1220), _red, Color(0xFFD9481C), _wine],
+stops: [0, 0.32, 0.58, 0.82, 1],
 ).createShader(rect));
+// 彩色光斑（给折射边缘带提供可弯折的色阶：橙/品红/金）
+for (final blob in <(Offset, double, Color)>[
+(Offset(size.width * 0.88, size.height * 0.14), size.width * 0.52, const Color(0xFFFF7A1A)),
+(Offset(size.width * 0.06, size.height * 0.46), size.width * 0.46, const Color(0xFFD81B60)),
+(Offset(size.width * 0.78, size.height * 0.78), size.width * 0.5, _gold),
+(Offset(size.width * 0.18, size.height * 0.9), size.width * 0.42, const Color(0xFFFF3D2E)),
+]) {
+canvas.drawCircle(
+blob.$1,
+blob.$2,
+Paint()
+..shader = RadialGradient(colors: [
+blob.$3.withValues(alpha: 0.34),
+Colors.transparent,
+]).createShader(Rect.fromCircle(center: blob.$1, radius: blob.$2)));
+}
+// 金色菱格纹图案（斜向双线，淡纹不抢字）
+final lattice = Paint()
+..color = _gold.withValues(alpha: 0.07)
+..strokeWidth = 1;
+for (var x = -size.height; x < size.width; x += 30) {
+canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), lattice);
+canvas.drawLine(Offset(x + size.height, 0), Offset(x, size.height), lattice);
+}
 // 暖金光晕
 canvas.drawCircle(
 Offset(size.width * 0.5, size.height * 0.3),
@@ -887,12 +1070,12 @@ InputDecoration _dec(String label) => InputDecoration(
 labelText: label,
 labelStyle: const TextStyle(color: _cream),
 filled: true,
-fillColor: _cardBg,
+fillColor: Colors.transparent, // 零底色：玻璃下透背景
 enabledBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(12),
+borderRadius: BorderRadius.circular(24),
 borderSide: const BorderSide(color: _gold)),
 focusedBorder: OutlineInputBorder(
-borderRadius: BorderRadius.circular(12),
+borderRadius: BorderRadius.circular(24),
 borderSide: const BorderSide(color: _gold, width: 2)),
 );
 
@@ -941,13 +1124,13 @@ Expanded(
 child: ListView(
 padding: const EdgeInsets.all(14),
 children: [
-TextField(
+LiquidGlass(child: TextField(
 controller: _server,
 style: const TextStyle(color: _cream),
 decoration: _dec('云验证服务器地址'),
-),
+)),
 const SizedBox(height: 10),
-TextField(
+LiquidGlass(child: TextField(
 controller: _password,
 obscureText:!_showPw,
 style: const TextStyle(color: _cream),
@@ -962,9 +1145,9 @@ onPressed: () =>
 setState(() => _showPw =!_showPw),
 ),
 ),
-),
+)),
 const SizedBox(height: 10),
-DropdownButtonFormField<String>(
+LiquidGlass(child: DropdownButtonFormField<String>(
 value: _tier,
 dropdownColor: _wine,
 style: const TextStyle(color: _cream),
@@ -974,51 +1157,56 @@ items: tiers.entries
 value: e.key, child: Text(e.value)))
 .toList(),
 onChanged: (v) => setState(() => _tier = v?? _tier),
-),
+)),
 const SizedBox(height: 10),
 Row(children: [
 Expanded(
 flex: 1,
-child: TextField(
+child: LiquidGlass(child: TextField(
 controller: _count,
 keyboardType: TextInputType.number,
 style: const TextStyle(color: _cream),
 decoration: _dec('生成数量'),
-),
+)),
 ),
 const SizedBox(width: 10),
 Expanded(
 flex: 2,
-child: TextField(
+child: LiquidGlass(child: TextField(
 controller: _note,
 style: const TextStyle(color: _cream),
 decoration: _dec('备注（可选）'),
-),
+)),
 ),
 ]),
 const SizedBox(height: 12),
-FilledButton(
+SizedBox(width: double.infinity, child: LiquidGlass(child: FilledButton(
 style: FilledButton.styleFrom(
-backgroundColor: _red,
+backgroundColor: Colors.transparent, // 零底色
+shadowColor: Colors.transparent,
+elevation: 0,
 foregroundColor: _cream,
 padding: const EdgeInsets.symmetric(vertical: 14),
 side: const BorderSide(color: _gold),
 shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(12)),
+borderRadius: BorderRadius.circular(24)),
 ),
 onPressed: _busy? null: _gen,
 child: const Text('生成卡密',
 style: TextStyle(
 fontSize: 17, fontWeight: FontWeight.bold)),
-),
+))),
 const SizedBox(height: 8),
-OutlinedButton(
+SizedBox(width: double.infinity, child: LiquidGlass(child: OutlinedButton(
 style: OutlinedButton.styleFrom(
+backgroundColor: Colors.transparent, // 零底色
 foregroundColor: _cream,
-side: const BorderSide(color: _gold)),
+side: const BorderSide(color: _gold),
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(24))),
 onPressed: () => _copy(_lastKeys, '全部新卡'),
 child: const Text('一键复制全部新卡'),
-),
+))),
 if (_msg.isNotEmpty)
 Padding(
 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1061,10 +1249,11 @@ confirm: true)),
 ]),
 const SizedBox(height: 12),
 if (_busy) const LinearProgressIndicator(color: _gold),
-..._rows.map((r) => Card(
-color: _cardBg,
+..._rows.map((r) => LiquidGlass(child: Card(
+color: Colors.transparent, // 零底色
+elevation: 0,
 shape: RoundedRectangleBorder(
-borderRadius: BorderRadius.circular(12),
+borderRadius: BorderRadius.circular(24),
 side: const BorderSide(color: _gold),
 ),
 child: ListTile(
@@ -1095,7 +1284,7 @@ onPressed: () => _copy([r.key], ''),
 onTap: () =>
 setState(() => r.selected =!r.selected),
 ),
-)),
+))),
 if (_rows.isEmpty)
 const Padding(
 padding: EdgeInsets.all(24),
@@ -1113,12 +1302,14 @@ style: TextStyle(color: _cream)),
 }
 
 Widget _opBtn(String label, VoidCallback fn) {
-return OutlinedButton(
+return LiquidGlass(child: OutlinedButton(
 style: OutlinedButton.styleFrom(
-foregroundColor: _cream, side: const BorderSide(color: _gold)),
+backgroundColor: Colors.transparent, // 零底色
+foregroundColor: _cream, side: const BorderSide(color: _gold),
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
 onPressed: _busy? null: fn,
 child: Text(label),
-);
+));
 }
 }
 

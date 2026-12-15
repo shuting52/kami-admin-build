@@ -1,13 +1,13 @@
 import sys, json, os, re, subprocess, urllib.request, urllib.error, urllib.parse, time, hashlib, base64, math, random, socket, threading, hmac
 from pathlib import Path
-from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPointF, QRectF, QObject, QEvent
-from PySide6.QtGui import (QIcon, QPixmap, QColor, QPainter, QPen, QBrush,
+from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPoint, QPointF, QRectF, QObject, QEvent
+from PySide6.QtGui import (QIcon, QPixmap, QImage, QColor, QPainter, QPen, QBrush,
     QLinearGradient, QRadialGradient, QFont, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QSpinBox, QLineEdit, QPushButton, QDialog, QComboBox,
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
-    QAbstractSpinBox, QMenu, QHeaderView)
+    QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit)
 
 # 卡密后台 v3.9（onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压）v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
@@ -1213,66 +1213,70 @@ def icon_pixmap(size=40):
     except Exception:
         return QPixmap()
 
-# 2027 新年皮肤：中国红 + 鎏金 + 深酒红；背景由 NewYearWidget 自绘（灯笼/梅花/烟花/2027），
-# 控件走奶油金玻璃，文字深酒红保证可读。
+# 2027 新年皮肤 v2 液态折射玻璃（boli 参数）：圆角24 / 折射高33.6 / 折射强67.2 /
+# 色散开 / 高光0.8 / 模糊0 / vibrancy1.5 / 零底色。控件近零底色（alpha<=0.08，
+# 表格为可读性留 0.18 深酒红微 tint），奶油金字；折射/色散/锐边高光由
+# LiquidRefractionOverlay 在边缘带逐像素采样背景完成，QSS 只留极淡边框。
 GLASS_QSS = """
 QLabel { color: #ffe9c4; font-size: 14px; background: transparent; }
 QLabel#title { font-size: 19px; font-weight: bold; color: #ffd98a; }
 QLabel#msg { color: #ffd98a; font-weight: bold; }
-QLineEdit, QSpinBox { background: rgba(255,244,220,0.88); border: 1px solid rgba(255,205,110,0.95);
-    border-radius: 10px; padding: 6px 10px; color: #5a0f14; font-size: 14px;
-    selection-background-color: #e8b34b; }
-QLineEdit:focus, QSpinBox:focus { border: 1px solid #ffd98a; background: rgba(255,250,235,0.97); }
-QComboBox { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 rgba(255,248,228,0.95), stop:0.5 rgba(255,236,200,0.88), stop:1 rgba(255,220,170,0.9));
-    border: 1px solid rgba(255,205,110,0.98); border-radius: 14px;
-    padding: 8px 14px; color: #7a1414; font-size: 16px; font-weight: bold; }
-QComboBox:hover { border-color: #ffd98a; background: rgba(255,250,235,0.97); }
+QLineEdit, QSpinBox { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,220,160,0.55);
+    border-radius: 24px; padding: 6px 10px; color: #fff6e0; font-size: 14px;
+    selection-background-color: #e8b34b; selection-color: #5a0f14; }
+QLineEdit:focus, QSpinBox:focus { border: 1px solid #ffd98a; background: rgba(255,255,255,0.10); }
+QComboBox { background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,220,160,0.60); border-radius: 24px;
+    padding: 8px 14px; color: #fff6e0; font-size: 16px; font-weight: bold; }
+QComboBox:hover { border-color: #ffd98a; background: rgba(255,255,255,0.12); }
 QComboBox:focus { border: 1px solid #ffd98a; }
 QComboBox::drop-down { border: none; width: 34px; }
 QComboBox::down-arrow { width: 0; height: 0; border-left: 6px solid transparent;
-    border-right: 6px solid transparent; border-top: 8px solid #c0272d; }
-QComboBox QAbstractItemView { background: rgba(255,246,226,0.98);
-    border: 1px solid rgba(232,179,75,0.95); border-radius: 12px; color: #7a1414;
+    border-right: 6px solid transparent; border-top: 8px solid #ffd98a; }
+QComboBox QAbstractItemView { background: rgba(94,10,18,0.97);
+    border: 1px solid rgba(255,205,110,0.85); border-radius: 12px; color: #ffe9c4;
     font-size: 15px; outline: none; padding: 4px; }
 QComboBox QAbstractItemView::item { min-height: 34px; padding: 4px 10px; border-radius: 8px; }
 QComboBox QAbstractItemView::item:selected { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
     stop:0 #d93a2b, stop:1 #a31621); color: #ffe9c4; }
-QPushButton { background: rgba(255,244,220,0.82); border: 1px solid rgba(255,205,110,0.95);
-    border-radius: 12px; padding: 7px 12px; color: #7a1414; font-size: 14px; }
-QPushButton:hover { background: rgba(255,250,235,0.96); border-color: #ffd98a; }
-QPushButton:pressed { background: rgba(255,224,170,0.95); }
-QPushButton#genBtn { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #e8452c, stop:0.5 #c0272d, stop:1 #8f1220);
-    border: 1px solid rgba(255,217,138,0.98); color: #ffe9c4;
-    font-size: 17px; font-weight: bold; border-radius: 16px; }
-QPushButton#genBtn:hover { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #f0563a, stop:0.5 #cf3238, stop:1 #a31621); }
-QPushButton#delBtn { color: #a31621; font-weight: bold; }
-QPushButton#delBtn:hover { background: rgba(255,214,190,0.95); border-color: #e8452c; }
+QPushButton { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,220,160,0.55);
+    border-radius: 24px; padding: 7px 12px; color: #fff0d0; font-size: 14px; }
+QPushButton:hover { background: rgba(255,255,255,0.13); border-color: #ffd98a; }
+QPushButton:pressed { background: rgba(255,205,110,0.22); }
+QPushButton:disabled { color: rgba(255,233,196,0.45); border-color: rgba(255,220,160,0.25); }
+QPushButton#genBtn { background: rgba(255,72,40,0.22);
+    border: 1px solid rgba(255,217,138,0.88); color: #fff8e6;
+    font-size: 17px; font-weight: bold; border-radius: 24px; }
+QPushButton#genBtn:hover { background: rgba(255,88,48,0.34); }
+QPushButton#genBtn:pressed { background: rgba(255,72,40,0.45); }
+QPushButton#delBtn { color: #ffb3a0; font-weight: bold; }
+QPushButton#delBtn:hover { background: rgba(255,60,40,0.25); border-color: #ff8a70; }
 QCheckBox { color: #ffe9c4; font-size: 14px; background: transparent; spacing: 6px; }
 QCheckBox::indicator { width: 18px; height: 18px; border-radius: 6px;
-    border: 1px solid rgba(255,205,110,0.9); background: rgba(255,244,220,0.85); }
-QCheckBox::indicator:checked { background: #c0272d; border-color: #ffd98a; }
-QTableWidget { background: rgba(255,246,226,0.9); alternate-background-color: rgba(255,236,205,0.78);
-    border: 1px solid rgba(255,205,110,0.95); border-radius: 14px; color: #5a0f14;
-    font-size: 14px; gridline-color: rgba(192,39,45,0.25); }
-QSpinBox::up-button, QSpinBox::down-button { width: 0; height: 0; border: none; }
+    border: 1px solid rgba(255,220,160,0.70); background: rgba(255,255,255,0.08); }
+QCheckBox::indicator:checked { background: rgba(255,72,40,0.60); border-color: #ffd98a; }
+QTableWidget { background: rgba(46,4,10,0.18); alternate-background-color: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,220,160,0.55); border-radius: 24px; color: #fff3d6;
+    font-size: 14px; gridline-color: rgba(255,205,110,0.28); }
 QTableWidget::item { padding: 6px 6px; }
-QMenu { background: rgba(94,10,18,0.98); border: 1px solid rgba(255,205,110,0.95); border-radius: 10px; color: #ffe9c4; font-size: 14px; padding: 6px; }
+QTableWidget::item:selected { background: rgba(232,179,75,0.88); color: #5a0f14; font-weight: bold; }
+QHeaderView::section { background: rgba(120,12,22,0.45); color: #ffe9c4; font-weight: bold;
+    border: none; border-bottom: 1px solid rgba(255,205,110,0.65); padding: 10px 8px; font-size: 14px; }
+QTextEdit { background: rgba(46,4,10,0.18); border: 1px solid rgba(255,220,160,0.55);
+    border-radius: 24px; color: #fff3d6; font-size: 14px; padding: 8px; }
+QFrame#glassCard { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,220,160,0.50);
+    border-radius: 24px; }
+QSpinBox::up-button, QSpinBox::down-button { width: 0; height: 0; border: none; }
+QMenu { background: rgba(94,10,18,0.97); border: 1px solid rgba(255,205,110,0.85); border-radius: 10px; color: #ffe9c4; font-size: 14px; padding: 6px; }
 QMenu::item { padding: 8px 28px 8px 16px; border-radius: 6px; }
 QMenu::item:selected { background: #c0272d; color: #ffe9c4; }
 QMenu::separator { height: 1px; background: rgba(255,205,110,0.5); margin: 5px 8px; }
-QTableWidget::item:selected { background: #e8b34b; color: #5a0f14; font-weight: bold; }
-QHeaderView::section { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #c0272d, stop:1 #8f1220); color: #ffe9c4; font-weight: bold;
-    border: none; border-bottom: 1px solid rgba(255,205,110,0.8); padding: 10px 8px; font-size: 14px; }
-QScrollBar:vertical { background: rgba(255,244,220,0.35); width: 10px; border-radius: 5px; }
-QScrollBar::handle:vertical { background: rgba(232,179,75,0.85); border-radius: 5px; min-height: 30px; }
-QScrollBar:horizontal { background: rgba(255,244,220,0.35); height: 10px; border-radius: 5px; }
-QScrollBar::handle:horizontal { background: rgba(232,179,75,0.85); border-radius: 5px; min-width: 30px; }
+QScrollBar:vertical { background: rgba(255,255,255,0.06); width: 10px; border-radius: 5px; }
+QScrollBar::handle:vertical { background: rgba(232,179,75,0.60); border-radius: 5px; min-height: 30px; }
+QScrollBar:horizontal { background: rgba(255,255,255,0.06); height: 10px; border-radius: 5px; }
+QScrollBar::handle:horizontal { background: rgba(232,179,75,0.60); border-radius: 5px; min-width: 30px; }
 QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-    stop:0 #5e0a12, stop:0.55 #8f1220, stop:1 #c0272d); }
+    stop:0 #5e0a12, stop:0.5 #a31621, stop:0.82 #d94a24, stop:1 #e8862a); }
 """
 
 def _draw_lantern(pa, cx, top, w, h, sway=0.0):
@@ -1347,17 +1351,51 @@ def _draw_firework(pa, cx, cy, r, color, alpha=170):
     pa.restore()
 
 def paint_newyear(pa, rect, t=0.0):
-    """2027 新年背景：深酒红→中国红渐变 + 灯笼 + 梅花 + 烟花 + 金色火花 + 底部 2027。"""
+    """2027 新年背景 v2：红金彩色渐变 + 斜纹菱格点阵（供折射显形）+ 灯笼/梅花/烟花/2027。"""
     w, h = rect.width(), rect.height()
+    # 彩色渐变：深酒红→中国红→橙红→鎏金（对角），给边缘折射足够色差
     grad = QLinearGradient(0, 0, w, h)
     grad.setColorAt(0, QColor(74, 6, 14))
-    grad.setColorAt(0.5, QColor(128, 14, 26))
-    grad.setColorAt(1, QColor(176, 28, 34))
+    grad.setColorAt(0.38, QColor(150, 16, 28))
+    grad.setColorAt(0.68, QColor(205, 52, 32))
+    grad.setColorAt(0.88, QColor(232, 116, 32))
+    grad.setColorAt(1, QColor(240, 176, 48))
     pa.fillRect(rect, QBrush(grad))
-    glow = QRadialGradient(w * 0.5, h * 0.32, max(w, h) * 0.62)
-    glow.setColorAt(0, QColor(255, 170, 80, 52))
-    glow.setColorAt(1, QColor(255, 170, 80, 0))
-    pa.fillRect(rect, QBrush(glow))
+    for gx, gy, gr, gc in ((0.5, 0.32, 0.62, QColor(255, 170, 80, 52)),
+                           (0.08, 0.92, 0.45, QColor(255, 80, 140, 44)),
+                           (0.95, 0.06, 0.40, QColor(255, 214, 110, 56)),
+                           (0.78, 0.85, 0.38, QColor(64, 200, 190, 26))):
+        glow = QRadialGradient(w * gx, h * gy, max(w, h) * gr)
+        glow.setColorAt(0, gc)
+        c0 = QColor(gc); c0.setAlpha(0)
+        glow.setColorAt(1, c0)
+        pa.fillRect(rect, QBrush(glow))
+    # 斜纹菱格 + 点阵：折射带位移采样时弯折可见（低 alpha，不抢文字）
+    pa.save()
+    pa.setClipRect(rect)
+    step = 56
+    pa.setPen(QPen(QColor(255, 233, 196, 30), 2))
+    x = -int(h) - step
+    while x < w + step:
+        pa.drawLine(QPointF(x, 0), QPointF(x + h, h))
+        x += step
+    pa.setPen(QPen(QColor(46, 4, 10, 38), 2))
+    x = -step
+    while x < w + h + step:
+        pa.drawLine(QPointF(x, 0), QPointF(x - h, h))
+        x += step
+    pa.setPen(Qt.NoPen)
+    pa.setBrush(QBrush(QColor(255, 240, 210, 64)))
+    row = 0
+    yy = 22.0
+    while yy < h:
+        xx = 22.0 + (22.0 if row % 2 else 0.0)
+        while xx < w:
+            pa.drawEllipse(QPointF(xx, yy), 2.0, 2.0)
+            xx += 44.0
+        yy += 44.0
+        row += 1
+    pa.restore()
     rng = random.Random(20270101)
     for _ in range(90):  # 金色火花
         x, y = rng.uniform(0, w), rng.uniform(0, h)
@@ -1382,12 +1420,242 @@ def paint_newyear(pa, rect, t=0.0):
     pa.drawText(QRectF(0, h - 128, w, 118), Qt.AlignHCenter | Qt.AlignBottom, "2027")
     pa.restore()
 
+
+# ---------------- 液态折射玻璃 v2（boli 参数，卡密红金款） ----------------
+# 圆角24 / 折射高33.6 / 折射强67.2 / 色散开 / 高光0.8 / 模糊0 / vibrancy1.5 / 零底色。
+# Qt/QSS 无真折射：把窗口背景渲染成图，仅在控件边缘 33.6px 带内逐像素采样——
+# 圆角矩形 SDF 给深度与法线，circleMap 剖面给位移量（边缘最大 67.2/10=6.72px、
+# 向内衰减到 0），7 波段光谱偏移采样做色散，采样色做 vibrancy 饱和增强，
+# 边缘 1~3px 叠锐边高光（左上亮、右下鎏金焦散）。中间零底色、完全清透。
+LIQUID_RADIUS = 24
+LIQUID_REFRACTION_H = 33.6
+LIQUID_STRENGTH = 67.2
+LIQUID_HIGHLIGHT = 0.8
+LIQUID_BLUR = 0
+LIQUID_VIBRANCY = 1.5
+LIQUID_DISPERSION = 2.6  # 极端波段间采样偏移(px)，随 circleMap 衰减
+
+# 7 波段：(偏移系数, R,G,B 光谱权重)；权重按通道归一，合成后不偏色
+_BAND_RAW = [(-1.0, (255, 0, 0)), (-2 / 3, (255, 127, 0)), (-1 / 3, (255, 255, 0)),
+             (0.0, (0, 255, 0)), (1 / 3, (0, 127, 255)), (2 / 3, (75, 0, 255)),
+             (1.0, (148, 0, 211))]
+_BAND_SUM = [sum(c[i] for _, c in _BAND_RAW) or 1 for i in range(3)]
+LIQUID_BANDS = tuple((f, c[0] / _BAND_SUM[0], c[1] / _BAND_SUM[1], c[2] / _BAND_SUM[2])
+                     for f, c in _BAND_RAW)
+
+class LiquidRefractionOverlay(QWidget):
+    """透明叠层：不挡鼠标、不改布局，只给现有控件边缘加折射/色散/锐边高光。"""
+    _TYPES = ()
+    def __init__(self, parent, bg_painter):
+        super().__init__(parent)
+        self._bg_painter = bg_painter
+        self._bg_cache = None
+        self._bg_size = None
+        self._tiles = {}
+        self._last_rects = None
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WA_NoSystemBackground, True)
+        self.setStyleSheet("background: transparent; border: none;")
+        parent.installEventFilter(self)
+        self.setGeometry(parent.rect())
+        self.show(); self.raise_()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._sync)
+        self._timer.start(300)
+    def eventFilter(self, obj, event):
+        if obj is self.parent() and event.type() in (QEvent.Resize, QEvent.Show, QEvent.ChildAdded, QEvent.LayoutRequest):
+            QTimer.singleShot(0, self._sync)
+        return False
+    def _targets(self):
+        root = self.parent()
+        out = []
+        types = LiquidRefractionOverlay._TYPES
+        for w in root.findChildren(QWidget):
+            if w is self or not isinstance(w, types):
+                continue
+            if w.objectName() in ("closeBtn", "minBtn", "maxBtn"):
+                continue
+            if isinstance(w, QFrame) and w.objectName() != "glassCard":
+                continue
+            # 跳过复合控件内部子件（Combo/Spin 的 LineEdit、表格 viewport 等），避免双层折射
+            anc, nested = w.parent(), False
+            while anc is not None and anc is not root:
+                if isinstance(anc, types):
+                    nested = True
+                    break
+                anc = anc.parent()
+            if nested or not w.isVisible() or w.width() < 44 or w.height() < 24:
+                continue
+            if w.window() is not root.window():
+                continue
+            pos = w.mapTo(root, QPoint(0, 0))
+            rect = QRectF(pos.x(), pos.y(), w.width(), w.height())
+            if rect.intersects(QRectF(root.rect())):
+                out.append(rect)
+        return out
+    def _sync(self):
+        try:
+            root = self.parent()
+            if root is None:
+                return
+            if self.geometry() != root.rect():
+                self.setGeometry(root.rect())
+            rects = self._targets()
+            key = tuple((r.x(), r.y(), r.width(), r.height()) for r in rects)
+            if key != self._last_rects:
+                self._last_rects = key
+                self.raise_(); self.update()
+        except Exception:
+            pass
+    def _bg(self):
+        if self._bg_cache is None or self._bg_size != self.size():
+            img = QImage(self.size(), QImage.Format_ARGB32)
+            img.fill(Qt.transparent)
+            pa = QPainter(img)
+            pa.setRenderHint(QPainter.Antialiasing)
+            self._bg_painter(pa, self.rect())
+            pa.end()
+            self._bg_cache, self._bg_size = img, self.size()
+            self._tiles.clear()
+        return self._bg_cache
+    def paintEvent(self, _event):
+        try:
+            self._paint()
+        except Exception:
+            pass
+    def _paint(self):
+        bg = self._bg()
+        pa = QPainter(self)
+        for rect in self._targets():
+            key = (rect.x(), rect.y(), rect.width(), rect.height(),
+                   bg.width(), bg.height())
+            tile = self._tiles.get(key)
+            if tile is None:
+                if len(self._tiles) > 64:
+                    self._tiles.clear()
+                tile = self._render_tile(bg, rect)
+                self._tiles[key] = tile
+            pa.drawImage(rect.topLeft(), tile)
+        pa.end()
+    def _render_tile(self, bg, rect):
+        """单控件折射贴图：只算边缘带像素，结果按几何缓存，resize 才重算。"""
+        w, h = int(rect.width()), int(rect.height())
+        ox, oy = rect.x(), rect.y()
+        radius = min(float(LIQUID_RADIUS), w / 2, h / 2)
+        band = LIQUID_REFRACTION_H
+        img = QImage(w, h, QImage.Format_ARGB32)
+        img.fill(Qt.transparent)
+        src = bg.bits()
+        sstride = bg.bytesPerLine()
+        bw, bh = bg.width(), bg.height()
+        dst = img.bits()
+        dstride = img.bytesPerLine()
+        cx, cy = w / 2, h / 2
+        hx, hy = cx - radius, cy - radius
+        max_disp = LIQUID_STRENGTH / 10.0
+        vib = LIQUID_VIBRANCY
+        sqrt, exp = math.sqrt, math.exp
+        for y in range(h):
+            py = y + 0.5
+            # 中间行只算左右带，省大表格的逐像素开销
+            if band <= py <= h - band:
+                xranges = ((0, int(band) + 2), (w - int(band) - 2, w))
+            else:
+                xranges = ((0, w),)
+            drow = y * dstride
+            for x0, x1 in xranges:
+                for x in range(max(0, x0), min(w, x1)):
+                    px = x + 0.5
+                    # 圆角矩形 SDF：sd<0 在内，depth=-sd 为离边深度
+                    qx = abs(px - cx) - hx
+                    qy = abs(py - cy) - hy
+                    ax = qx if qx > 0 else 0.0
+                    ay = qy if qy > 0 else 0.0
+                    sd = sqrt(ax * ax + ay * ay) + min(max(qx, qy), 0.0) - radius
+                    depth = -sd
+                    if depth >= band or depth < -1.2:
+                        continue
+                    # 法线：指向内矩形最近点的反方向（边上取最近边轴向）
+                    ix = radius if px < radius else (w - radius if px > w - radius else px)
+                    iy = radius if py < radius else (h - radius if py > h - radius else py)
+                    dx, dy = px - ix, py - iy
+                    dl = sqrt(dx * dx + dy * dy)
+                    if dl > 0.001:
+                        nx, ny = dx / dl, dy / dl
+                    elif px < w - px and px < py and px < h - py:
+                        nx, ny = -1.0, 0.0
+                    elif w - px < py and w - px < h - py:
+                        nx, ny = 1.0, 0.0
+                    elif py < h - py:
+                        nx, ny = 0.0, -1.0
+                    else:
+                        nx, ny = 0.0, 1.0
+                    # circleMap 剖面：边缘斜率最陡，位移/色散/alpha 随之衰减
+                    t = depth / band
+                    t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+                    fall = 1.0 - sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))
+                    amount = max_disp * fall
+                    spread = LIQUID_DISPERSION * fall
+                    r = g = b = 0.0
+                    for f, wr, wg, wb in LIQUID_BANDS:
+                        off = amount + f * spread
+                        sx = int(ox + px - nx * off)
+                        sy = int(oy + py - ny * off)
+                        sx = 0 if sx < 0 else (bw - 1 if sx >= bw else sx)
+                        sy = 0 if sy < 0 else (bh - 1 if sy >= bh else sy)
+                        i = sy * sstride + sx * 4  # ARGB32 小端 BGRA，模糊0最近邻采样
+                        if wr:
+                            r += src[i + 2] * wr
+                        if wg:
+                            g += src[i + 1] * wg
+                        if wb:
+                            b += src[i] * wb
+                    # vibrancy 1.5：绕亮度推饱和
+                    gray = 0.299 * r + 0.587 * g + 0.114 * b
+                    r = gray + (r - gray) * vib
+                    g = gray + (g - gray) * vib
+                    b = gray + (b - gray) * vib
+                    alpha = 200.0 * (fall ** 1.05) if fall > 0 else 0.0  # 压低中带 alpha，边缘文字仍可读
+                    # 锐边高光：depth≈0.8 主亮线 + depth≈2.6 内亮线，左上光源
+                    light = 0.35 + 0.65 * max(0.0, -(nx + ny) * 0.7071)
+                    rim = exp(-((depth - 0.8) ** 2) / 1.62)
+                    rim2 = exp(-((depth - 2.6) ** 2) / 0.98)
+                    hi = LIQUID_HIGHLIGHT * light * (rim + 0.35 * rim2)
+                    if hi > 0.003:
+                        r += (255 - r) * hi
+                        g += (255 - g) * hi
+                        b += (255 - b) * hi
+                        alpha = max(alpha, 255.0 * min(1.0, hi + rim * 0.25))
+                    # 右下鎏金焦散
+                    caus = 0.22 * rim * max(0.0, (nx + ny) * 0.7071)
+                    if caus > 0.003:
+                        r += (255 - r) * caus
+                        g += (205 - g) * caus
+                        b += (110 - b) * caus
+                        alpha = max(alpha, 255.0 * caus)
+                    if alpha < 1:
+                        continue
+                    j = drow + x * 4
+                    dst[j] = int(b) if 0 <= b <= 255 else (0 if b < 0 else 255)
+                    dst[j + 1] = int(g) if 0 <= g <= 255 else (0 if g < 0 else 255)
+                    dst[j + 2] = int(r) if 0 <= r <= 255 else (0 if r < 0 else 255)
+                    dst[j + 3] = int(alpha) if alpha <= 255 else 255
+        return img
+
+def install_liquid_refraction(root, bg_painter):
+    if getattr(root, "_liquid_overlay", None) is None:
+        root._liquid_overlay = LiquidRefractionOverlay(root, bg_painter)
+    return root._liquid_overlay
+
+LiquidRefractionOverlay._TYPES = (QPushButton, QLineEdit, QComboBox, QSpinBox, QTableWidget, QTextEdit, QFrame)
+
 class NewYearWidget(QWidget):
     """主界面根控件：新年背景静态缓存（按尺寸渲染一次），不再定时全屏重绘，界面不卡。"""
     def __init__(self, parent=None):
         super().__init__(parent)
         self._bg_cache = None
         self._bg_size = None
+        install_liquid_refraction(self, lambda pa, rect: paint_newyear(pa, rect, 0.0))
     def paintEvent(self, _event):
         if self._bg_cache is None or self._bg_size != self.size():
             pm = QPixmap(self.size())
