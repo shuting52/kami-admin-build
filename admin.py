@@ -1,6 +1,6 @@
 import sys, json, os, re, subprocess, urllib.request, urllib.error, urllib.parse, time, hashlib, base64, math, random, socket, threading, hmac
 from pathlib import Path
-from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPoint, QPointF, QRect, QRectF, QObject, QEvent, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPoint, QPointF, QRect, QRectF, QSize, QObject, QEvent, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import (QIcon, QPixmap, QImage, QColor, QPainter, QPen, QBrush,
     QLinearGradient, QRadialGradient, QFont, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit, QSizePolicy)
 
-# 卡密后台 v4.7（重排版：输入/下拉封顶320/360不拉整行、背景渐变浅蓝深字；下拉菜单按 liquidglass menu 规格：圆角24玻璃卡/条目44/选中tinted蓝/弹出250ms生长；按钮胶囊自适应）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；渐变浅蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v4.9（表格底部横条改上拉/下拉抽屉、头像点击开/再点关联系方式弹窗、去最大化只留最小化/关闭且固定窗口；删「一键复制全部新卡/复制选中卡密」按钮、「刷新状态」移到时长档位右侧、「备注」移到生成数量下方左侧；复制走双击/右键菜单。v4.7 重排版：输入/下拉封顶320/360不拉整行、背景渐变浅蓝深字；下拉菜单按 liquidglass menu 规格：圆角24玻璃卡/条目44/选中tinted蓝/弹出250ms生长；按钮胶囊自适应）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；渐变浅蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.8"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.9"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -2505,6 +2505,92 @@ class ExtendDialog(QDialog):
     def tier(self):
         return self.picker.tier()
 
+
+class DrawerHandle(QWidget):
+    """表格底部抽屉把手：上拉展开表格、下拉收起，双击在收起/展开间切换。"""
+    def __init__(self, on_drag, on_toggle, parent=None):
+        super().__init__(parent)
+        self._on_drag = on_drag
+        self._on_toggle = on_toggle
+        self._on_release = None
+        self._press_y = None
+        self.setFixedHeight(18)
+        self.setCursor(Qt.SizeVerCursor)
+        self.setToolTip("上拉展开 / 下拉收起（双击切换）")
+    def paintEvent(self, _event):
+        pa = QPainter(self)
+        pa.setRenderHint(QPainter.Antialiasing)
+        # 底部横条
+        pa.setPen(Qt.NoPen)
+        pa.setBrush(QColor(56, 189, 248, 160))
+        pa.drawRoundedRect(QRectF(0, 7, self.width(), 5), 2.5, 2.5)
+        # 中央握把
+        cx = self.width() / 2
+        pa.setBrush(QColor(2, 132, 199, 230))
+        pa.drawRoundedRect(QRectF(cx - 34, 3, 68, 12), 6, 6)
+        pa.setPen(QPen(QColor(255, 255, 255, 235), 2))
+        pa.drawLine(int(cx - 14), 9, int(cx + 14), 9)
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._press_y = event.globalPosition().toPoint().y()
+        super().mousePressEvent(event)
+    def mouseMoveEvent(self, event):
+        if self._press_y is not None and event.buttons() & Qt.LeftButton:
+            y = event.globalPosition().toPoint().y()
+            self._on_drag(y - self._press_y)  # 上拉为负=展开，下拉为正=收起
+            self._press_y = y
+        super().mouseMoveEvent(event)
+    def mouseReleaseEvent(self, event):
+        self._press_y = None
+        if self._on_release:
+            self._on_release()
+        super().mouseReleaseEvent(event)
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._on_toggle()
+        super().mouseDoubleClickEvent(event)
+
+class ContactPopup(QWidget):
+    """头像联系方式弹窗：点头像开、再点头像关（不用 Qt.Popup，避免点头像时被自动关闭后又重开）。"""
+    def __init__(self, win):
+        super().__init__(win, Qt.FramelessWindowHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFixedWidth(300)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        card = QFrame(self)
+        card.setObjectName("contactCard")
+        card.setStyleSheet("""
+            QFrame#contactCard { background: rgba(239,248,255,248); border: 1px solid rgba(2,132,199,160);
+                border-radius: 20px; }
+            QFrame#contactCard QLabel { color:#12314E; background:transparent; }
+        """)
+        clay = QVBoxLayout(card)
+        clay.setContentsMargins(18, 16, 18, 16)
+        clay.setSpacing(8)
+        top = QHBoxLayout(); top.setSpacing(10)
+        av = QLabel(); av.setPixmap(app_icon().pixmap(52, 52)); av.setFixedSize(52, 52)
+        top.addWidget(av)
+        tt = QVBoxLayout(); tt.setSpacing(2)
+        name = QLabel("卡密后台"); name.setStyleSheet("font-size:16px; font-weight:bold;")
+        sub = QLabel("联系方式"); sub.setStyleSheet("font-size:12px; color:#3E6588;")
+        tt.addWidget(name); tt.addWidget(sub)
+        top.addLayout(tt); top.addStretch(1)
+        clay.addLayout(top)
+        cfg = _load_config()
+        contact = str(cfg.get("buy_contact") or cfg.get("contact") or cfg.get("wechat") or "").strip()
+        self.contact_label = QLabel(contact if contact else "暂未填写联系方式")
+        self.contact_label.setWordWrap(True)
+        self.contact_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.contact_label.setStyleSheet("font-size:14px;")
+        clay.addWidget(self.contact_label)
+        if contact:
+            copy_btn = GlassButton("复制联系方式", material="tinted", size="md")
+            copy_btn.clicked.connect(lambda: QApplication.clipboard().setText(contact))
+            clay.addWidget(copy_btn)
+        lay.addWidget(card)
+        self.adjustSize()
+
 class TitleBar(QWidget):
     """主窗口自绘标题栏：渐变浅蓝渐变+青色细线，头像+标题，右上最小化/最大化/关闭；拖动移动、双击最大化/还原。"""
     def __init__(self, win):
@@ -2515,24 +2601,32 @@ class TitleBar(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(10, 0, 0, 0)
         lay.setSpacing(8)
-        icon = QLabel()
-        icon.setPixmap(app_icon().pixmap(24, 24))
-        icon.setFixedSize(24, 24)
-        lay.addWidget(icon)
+        self.avatar_btn = QPushButton()
+        self.avatar_btn.setObjectName("avatarBtn")
+        self.avatar_btn.setIcon(app_icon())
+        self.avatar_btn.setIconSize(QSize(28, 28))
+        self.avatar_btn.setFixedSize(32, 32)
+        self.avatar_btn.setFocusPolicy(Qt.NoFocus)
+        self.avatar_btn.setCursor(Qt.PointingHandCursor)
+        self.avatar_btn.setToolTip("联系方式（再点一次关闭）")
+        self.avatar_btn.clicked.connect(lambda: getattr(win, "toggle_contact_popup", lambda: None)())
+        lay.addWidget(self.avatar_btn)
         title = QLabel(f"卡密后台 v{ADMIN_VERSION}")
         title.setStyleSheet("color:#12314E; font-size:14px; font-weight:bold; background:transparent;")
         lay.addWidget(title)
         lay.addStretch(1)
         self.btn_min = self._btn("—", "minBtn", win.showMinimized)
-        self.btn_max = self._btn("▢", "maxBtn", self._toggle_max)
         self.btn_close = self._btn("✕", "closeBtn", win.close)
-        for b in (self.btn_min, self.btn_max, self.btn_close):
+        for b in (self.btn_min, self.btn_close):
             lay.addWidget(b)
         self.setStyleSheet("""
             TitleBar QPushButton { background:transparent; border:none; border-radius:0; color:#12314E;
                 font-size:14px; min-width:46px; max-width:46px; min-height:40px; max-height:40px; padding:0; }
             TitleBar QPushButton:hover { background:rgba(56,189,248,70); }
             TitleBar QPushButton#closeBtn:hover { background:#E81123; color:#FFFFFF; }
+            TitleBar QPushButton#avatarBtn { min-width:32px; max-width:32px; min-height:32px; max-height:32px;
+                border-radius:16px; padding:0; }
+            TitleBar QPushButton#avatarBtn:hover { background:rgba(56,189,248,90); }
         """)
     def _btn(self, text, name, fn):
         b = QPushButton(text)
@@ -2540,14 +2634,6 @@ class TitleBar(QWidget):
         b.setFocusPolicy(Qt.NoFocus)
         b.clicked.connect(fn)
         return b
-    def _toggle_max(self):
-        if self._win.isMaximized():
-            self._win.showNormal()
-        else:
-            self._win.showMaximized()
-        self.sync_max_icon()
-    def sync_max_icon(self):
-        self.btn_max.setText("❐" if self._win.isMaximized() else "▢")
     def paintEvent(self, _event):
         pa = QPainter(self)
         grad = QLinearGradient(0, 0, self.width(), 0)
@@ -2558,7 +2644,7 @@ class TitleBar(QWidget):
         pa.setPen(QPen(QColor(2, 132, 199, 200), 1))  # 青色细线
         pa.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and not self._win.isMaximized():
+        if event.button() == Qt.LeftButton:
             self._drag_off = event.globalPosition().toPoint() - self._win.frameGeometry().topLeft()
         super().mousePressEvent(event)
     def mouseMoveEvent(self, event):
@@ -2569,9 +2655,7 @@ class TitleBar(QWidget):
         self._drag_off = None
         super().mouseReleaseEvent(event)
     def mouseDoubleClickEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self._toggle_max()
-        super().mouseDoubleClickEvent(event)
+        super().mouseDoubleClickEvent(event)  # 固定窗口：双击标题栏不最大化
 
 class Admin(QMainWindow):
     def __init__(self):
@@ -2579,7 +2663,7 @@ class Admin(QMainWindow):
         self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
         self.setWindowIcon(app_icon())  # 任务栏图标
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)  # 无边框，自绘标题栏（Win10 DWM 改不了色）
-        self.setMinimumSize(980, 640)
+        self.setFixedSize(1180, 720)  # 固定窗口：不可拉伸、无最大化
         self._resize_edge = None
         self._resize_geo = None
         self._resize_pos = None
@@ -2590,7 +2674,6 @@ class Admin(QMainWindow):
         self._workers = []
         self._action_btns = []
         self._last_status = None
-        self.resize(1180, 720)
         w = TechWidget()
         w.setObjectName("root")
         lay = QVBoxLayout(w)
@@ -2615,11 +2698,10 @@ class Admin(QMainWindow):
         _saved_server, _saved_pw = load_remembered()
         self.server = QLineEdit(_saved_server or DEFAULT_SERVER)
         self.server.setFixedHeight(INPUT_HEIGHT); self.server.setFixedWidth(360)
-        r.addWidget(self.server); r.addStretch(1)
-        r.addWidget(QLabel(f"v{ADMIN_VERSION}"))
+        r.addWidget(self.server)
         self.update_btn = GlassButton("检查更新", material="clear", size="lg")
         self.update_btn.clicked.connect(lambda: self.check_update(manual=True))
-        r.addWidget(self.update_btn)
+        r.addWidget(self.update_btn); r.addStretch(1)
         play.addLayout(r)
         r = _row()
         r.addWidget(_label("后台密码"))
@@ -2638,9 +2720,13 @@ class Admin(QMainWindow):
         r = _row()
         r.addWidget(_label("时长档位"))
         self.picker = TierPicker(self)
-        r.addWidget(self.picker); r.addStretch(1)
+        r.addWidget(self.picker)
+        self.refresh_btn = GlassButton("刷新状态", material="clear", size="lg")
+        self.refresh_btn.clicked.connect(self.refresh_main)
+        self._action_btns.append(self.refresh_btn)
+        r.addWidget(self.refresh_btn); r.addStretch(1)
         play.addLayout(r)
-        # 48 行：数量 + 备注
+        # 48 行：数量
         r = _row()
         r.addWidget(_label("生成数量"))
         self.count = QSpinBox()
@@ -2654,7 +2740,10 @@ class Admin(QMainWindow):
         self.count.setFixedWidth(140)
         if self.count.lineEdit():
             self.count.lineEdit().setPlaceholderText("输入数量")
-        r.addWidget(self.count)
+        r.addWidget(self.count); r.addStretch(1)
+        play.addLayout(r)
+        # 48 行：备注（生成数量下方左侧，标签与上方对齐）
+        r = _row()
         r.addWidget(_label("备注（可空）"))
         self.note = QLineEdit()
         self.note.setFixedHeight(INPUT_HEIGHT)
@@ -2671,20 +2760,8 @@ class Admin(QMainWindow):
         self.gen_btn = btn
         self._action_btns.append(btn)
         _grow = _row(); _grow.setSpacing(10); _grow.addStretch(1); _grow.addWidget(btn); _grow.addStretch(1); play.addLayout(_grow)
-        # 40 行：次要动作 clear md40
-        r = _row(); r.setSpacing(10); r.addStretch(1)
-        for label, fn in [("一键复制全部新卡", self.copy_all_new), ("复制选中卡密", self.copy_key),
-                          ("刷新状态", self.refresh_main)]:
-            b = GlassButton(label, material="clear", size="md")
-            b.clicked.connect(fn)
-            if label == "刷新状态":
-                self._action_btns.append(b)
-            r.addWidget(b)
-        r.addStretch(1)
-        play.addLayout(r)
         lay.addWidget(panel)
         r = _row()
-        r.addWidget(QLabel("已生成的卡（双击复制；右键菜单操作；可多选，Ctrl/Shift 连选）："))
         self.sel_all = QCheckBox("全选")
         self.sel_all.stateChanged.connect(self._toggle_select_all)
         r.addWidget(self.sel_all)
@@ -2712,7 +2789,13 @@ class Admin(QMainWindow):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.itemDoubleClicked.connect(lambda it: self.copy_key())
-        lay.addWidget(self.table, 1)
+        lay.addStretch(1)  # 抽屉锚在底部：上拉表格向上展开
+        _saved_h = _load_config().get("table_height")
+        self.table.setFixedHeight(max(self._TABLE_MIN_H, min(self._TABLE_MAX_H, int(_saved_h))) if isinstance(_saved_h, (int, float)) else self._TABLE_DEFAULT_H)
+        lay.addWidget(self.table)
+        self.drawer_handle = DrawerHandle(self._drawer_drag, self._drawer_toggle, self)
+        self.drawer_handle._on_release = self._drawer_save
+        lay.addWidget(self.drawer_handle)
         self.msg = QLabel("")
         self.msg.setObjectName("msg")
         lay.addWidget(self.msg)
@@ -2724,7 +2807,7 @@ class Admin(QMainWindow):
         olay.addWidget(self.titlebar)
         olay.addWidget(w, 1)
         self.setCentralWidget(outer)
-        QApplication.instance().installEventFilter(self)  # 边缘拉伸缩放
+        self._contact_popup = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh_main)
         self.timer.start(30000)  # 30秒自动刷新，忙时跳过不排队
@@ -2732,10 +2815,41 @@ class Admin(QMainWindow):
         QTimer.singleShot(800, ensure_desktop_shortcut)  # 桌面快捷方式（图标跟软件）
         QTimer.singleShot(1500, lambda: self.check_update(manual=False))
 
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() == QEvent.WindowStateChange and hasattr(self, "titlebar"):
-            self.titlebar.sync_max_icon()
+    def toggle_contact_popup(self):
+        """头像点击开联系方式弹窗，再点一次闭合。"""
+        if self._contact_popup is not None and self._contact_popup.isVisible():
+            self._contact_popup.hide()
+            return
+        if self._contact_popup is None:
+            self._contact_popup = ContactPopup(self)
+        pos = self.mapToGlobal(QPoint(12, 46))  # 头像正下方
+        self._contact_popup.move(pos)
+        self._contact_popup.show()
+        self._contact_popup.raise_()
+        self._contact_popup.activateWindow()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if getattr(self, "_contact_popup", None) is not None and self._contact_popup.isVisible():
+            self._contact_popup.move(self.mapToGlobal(QPoint(12, 46)))
+
+    # ---- 表格抽屉 ----
+    _TABLE_MIN_H = 56      # 收起：只剩表头
+    _TABLE_DEFAULT_H = 280
+    _TABLE_MAX_H = 470
+    def _drawer_drag(self, dy):
+        # 上拉 dy<0 展开，下拉 dy>0 收起
+        h = max(self._TABLE_MIN_H, min(self._TABLE_MAX_H, self.table.height() - dy))
+        self.table.setFixedHeight(h)
+    def _drawer_toggle(self):
+        self.table.setFixedHeight(self._TABLE_DEFAULT_H if self.table.height() <= self._TABLE_MIN_H + 4 else self._TABLE_MIN_H)
+        self._drawer_save()
+    def _drawer_save(self):
+        try:
+            cfg = _load_config(); cfg["table_height"] = self.table.height()
+            CONFIG_FILE.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+        except Exception:
+            pass
 
     def _edge_at(self, pos):
         m, w, h = 6, self.width(), self.height()
@@ -2747,6 +2861,7 @@ class Admin(QMainWindow):
         return e
 
     def eventFilter(self, obj, event):
+        return False  # 固定窗口，不做边缘拉伸
         # 无边框窗口边缘拉伸：监听本窗口内所有控件的鼠标事件，靠边 6px 拖拽缩放
         try:
             t = event.type()
@@ -3070,7 +3185,7 @@ class Admin(QMainWindow):
                 except Exception:
                     pass
                 self.gen_btn.finish_success()
-                self.msg.setText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡，已进表格，点「一键复制全部新卡」复制发送。")
+                self.msg.setText(f"已生成 {len(keys)} 张【{TIER_LABEL[tier]}】卡，已进表格，双击卡密或右键「复制卡密」复制发送。")
                 self._render_table(self._last_status)
                 self.refresh_main()
             else:
@@ -3163,13 +3278,6 @@ class Admin(QMainWindow):
             return
         QApplication.clipboard().setText("\n".join(keys))
         self.msg.setText(f"已复制 {len(keys)} 张卡密，可以直接粘贴发送。")
-
-    def copy_all_new(self):
-        if not self.last_keys:
-            self.msg.setText("本次还没生成新卡，先生成。")
-            return
-        QApplication.clipboard().setText("\n".join(self.last_keys))
-        self.msg.setText(f"已复制全部 {len(self.last_keys)} 张新卡。")
 
     def _act_many(self, path, extra, verb, after=None):
         keys = self.selected_keys()
