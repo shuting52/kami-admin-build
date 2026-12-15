@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView)
 
-# 卡密后台 v3.6（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.6"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.7"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1773,14 +1773,71 @@ def download_resume(url, dest, progress=None, retries=6):
                         f.write(chunk); done += len(chunk)
                         if progress:
                             progress(done, total)
-            if total and done < total:
-                raise IOError("下载不完整")
+            if not total:
+                raise IOError("服务器没返回文件大小，无法校验完整性")
+            if done != total:
+                raise IOError(f"下载不完整（{done}/{total} 字节）")
             part.replace(dest)
-            return True
+            return done, total
         except Exception as e:
             last_err = e
             time.sleep(min(1 + attempt, 5))
     raise IOError(f"下载失败：{_err_desc(last_err) if last_err else '未知错误'}")
+
+
+def verify_update_file(path, expected_size=0, expected_sha256=""):
+    """校验下载包：存在、大小>=1MB、MZ头、与服务器大小/sha256一致（有则必查）。返回 (ok, 说明)。"""
+    try:
+        f = Path(path); size = f.stat().st_size
+        if size < 1048576:
+            return False, f"文件太小（{size} 字节），下载不完整"
+        if expected_size and size != int(expected_size):
+            return False, f"大小对不上（{size}/{expected_size} 字节），下载不完整"
+        with f.open("rb") as fh:
+            if fh.read(2) != b"MZ":
+                return False, "不是 Windows 程序文件（无 MZ 头）"
+        if expected_sha256:
+            h = hashlib.sha256()
+            with f.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1048576), b""):
+                    h.update(chunk)
+            if h.hexdigest().lower() != str(expected_sha256).strip().lower():
+                return False, "sha256 校验对不上，文件已损坏"
+        return True, f"{size} 字节，校验通过"
+    except Exception as e:
+        return False, _err_desc(e)
+
+def _desktop_dir():
+    """真实桌面目录（处理 OneDrive 重定向）：读注册表 User Shell Folders。"""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+                v = str(winreg.QueryValueEx(k, "Desktop")[0])
+            return Path(os.path.expandvars(v))
+        except Exception:
+            pass
+    return Path.home() / "Desktop"
+
+def ensure_desktop_shortcut(target=None):
+    """桌面没有「卡密后台」快捷方式就建一个（图标跟 exe）；已有则更新指向。仅 Windows 打包版。"""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    target = Path(target or sys.executable).resolve()
+    lnk = _desktop_dir() / "卡密后台.lnk"
+    ps = ("$ws=New-Object -ComObject WScript.Shell;"
+          f"$s=$ws.CreateShortcut('{str(lnk).replace(chr(39), chr(39)*2)}');"
+          f"$s.TargetPath='{str(target).replace(chr(39), chr(39)*2)}';"
+          f"$s.WorkingDirectory='{str(target.parent).replace(chr(39), chr(39)*2)}';"
+          f"$s.IconLocation='{str(target).replace(chr(39), chr(39)*2)},0';"
+          "$s.Description='卡密后台';$s.Save()")
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                          "-WindowStyle", "Hidden", "-Command", ps],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:
+        pass
 
 class _Worker(QThread):
     """通用后台任务：fn(progress_cb) 在子线程跑，done 回主线程，界面不卡。"""
@@ -1808,9 +1865,9 @@ class _UpdateDownloader(QThread):
         super().__init__(); self.url, self.dest = url, dest
     def run(self):
         try:
-            download_resume(self.url, self.dest,
+            _done, total = download_resume(self.url, self.dest,
                             progress=lambda d, t: self.progress.emit(d, t))
-            self.done.emit((True, str(self.dest)))
+            self.done.emit((True, (str(self.dest), total)))
         except Exception as e:
             self.done.emit((False, str(e)))
 
@@ -2058,6 +2115,7 @@ class Admin(QMainWindow):
         self.timer.timeout.connect(self.refresh_main)
         self.timer.start(30000)  # 30秒自动刷新，忙时跳过不排队
         self.refresh_main()
+        QTimer.singleShot(800, ensure_desktop_shortcut)  # 桌面快捷方式（图标跟软件）
         QTimer.singleShot(1500, lambda: self.check_update(manual=False))
 
     def changeEvent(self, event):
@@ -2144,55 +2202,100 @@ class Admin(QMainWindow):
             box.addButton("稍后", QMessageBox.RejectRole)
             box.exec()
             if box.clickedButton() is btn:
-                self._download_update(url, latest)
+                self._download_update(url, latest, info.get('size') or info.get('file_size') or 0, info.get('sha256') or '')
         else:
             box.setText(box.text() + "\n\n新版下载地址还没发布，稍后再试。")
             box.addButton("知道了", QMessageBox.AcceptRole)
             box.exec()
 
-    def _download_update(self, url, latest):
+    def _download_update(self, url, latest, expected_size=0, expected_sha256=""):
         dest = BASE_DIR / f"kami-admin-v{latest}.exe"
         dlg = QProgressDialog(f"正在下载新版 v{latest}…", None, 0, 100, self)
-        dlg.setWindowTitle("下载更新"); dlg.setMinimumDuration(0); dlg.setAutoClose(False)
+        dlg.setWindowTitle("下载更新"); dlg.setMinimumDuration(0)
+        dlg.setAutoClose(False); dlg.setCancelButton(None)
         self._dl = _UpdateDownloader(url, dest)
         def on_prog(done, total):
             if total:
-                dlg.setValue(int(done * 100 / total))
-                dlg.setLabelText(f"正在下载新版 v{latest}… {done/1048576:.1f}/{total/1048576:.1f} MB")
+                dlg.setValue(min(99, int(done * 100 / total)))
+                dlg.setLabelText(f"正在下载新版 v{latest}… {done/1048576:.1f}/{total/1048576:.1f} MB"
+                                 f"（{int(done*100/total)}%）\n下载完自动安装、建桌面快捷方式并重启，不用手动。")
         def on_done(res):
-            dlg.close()
             ok, val = res
             if not ok:
-                QMessageBox.warning(self, "下载更新", val + "\n已下载部分保留，再点检查更新可续传。")
+                dlg.close()
+                QMessageBox.warning(self, "下载更新", str(val) + "\n已下载部分保留，再点检查更新可续传。")
                 return
-            head = Path(val).read_bytes()[:2]
-            if head != b"MZ" or Path(val).stat().st_size < 1048576:
-                QMessageBox.warning(self, "下载更新", "下载的文件不完整或不是程序文件，已取消更新。")
+            path, total = val
+            dlg.setValue(100)
+            dlg.setLabelText("下载完成，正在校验完整性…")
+            QApplication.processEvents()
+            exp = int(expected_size or 0) or int(total or 0)
+            good, why = verify_update_file(path, exp, expected_sha256)
+            if not good:
+                dlg.close()
+                # 坏包删掉，避免下次续传拼出坏文件
+                try: Path(path).unlink()
+                except Exception: pass
+                QMessageBox.warning(self, "下载更新", "下载的文件校验没通过，已取消安装：\n" + why + "\n再点检查更新重新下载。")
                 return
-            self._apply_update(Path(val), latest)
+            dlg.setLabelText("校验通过，正在自动安装：关闭旧版 → 覆盖 → 建桌面快捷方式 → 重启新版…")
+            QApplication.processEvents()
+            self._apply_update(Path(path), latest, dlg)
         self._dl.progress.connect(on_prog)
         self._dl.done.connect(on_done)
         self._dl.start(); dlg.show()
 
-    def _apply_update(self, new_exe, latest):
+    def _apply_update(self, new_exe, latest, dlg=None):
         if not getattr(sys, "frozen", False):
+            if dlg: dlg.close()
             QMessageBox.information(self, "下载完成",
                 f"新版已下载到：\n{new_exe}\n关闭本后台后用它替换旧文件即可。")
             return
         cur = Path(sys.executable).resolve()
-        bat = BASE_DIR / "update_admin.bat"
-        bat.write_text(
-            "@echo off\r\n"
-            "timeout /t 2 /nobreak >nul\r\n"
-            f'copy /y "{new_exe}" "{cur}" >nul\r\n'
-            f'start "" "{cur}"\r\n'
-            f'del "{new_exe}"\r\n'
-            'del "%~f0"\r\n', encoding="gbk")
-        QMessageBox.information(self, "下载完成",
-            f"新版 v{latest} 已下载，点确定后后台自动关闭、替换并重新打开。")
-        subprocess.Popen(["cmd", "/c", str(bat)],
-                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        QApplication.quit()
+        pid = os.getpid()
+        ps1 = BASE_DIR / "update_admin.ps1"
+        log = BASE_DIR / "update_admin.log"
+        def q(v):  # PowerShell 单引号字符串
+            return "'" + str(v).replace("'", "''") + "'"
+        script = "\r\n".join([
+            "$ErrorActionPreference='SilentlyContinue'",
+            f"$new={q(new_exe)}; $cur={q(cur)}; $pidOld={pid}; $log={q(log)}",
+            "function Log($m){ Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss')+' '+$m) }",
+            f"Log 'update to v{latest} start, wait old pid exit'",
+            # 1) 等旧进程完全退出（最多90秒，超时强杀），这是 DLL 报错的根源修复
+            "$deadline=(Get-Date).AddSeconds(90)",
+            "while((Get-Process -Id $pidOld -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline){ Start-Sleep -Milliseconds 300 }",
+            "if(Get-Process -Id $pidOld -ErrorAction SilentlyContinue){ Stop-Process -Id $pidOld -Force; Start-Sleep -Seconds 2 }",
+            "Log 'old process exited'",
+            # 2) 清 PyInstaller _MEI 临时残留（被占用的自动跳过）
+            "Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter '_MEI*' | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }",
+            "Log 'MEI temp cleaned'",
+            # 3) 备份旧版，覆盖重试（文件锁释放慢时等），覆盖后验大小+MZ
+            "$bak=$cur+'.bak'; Copy-Item -LiteralPath $cur -Destination $bak -Force",
+            "$newSize=(Get-Item -LiteralPath $new).Length; $ok=$false",
+            "for($i=0;$i -lt 60;$i++){ try{ Copy-Item -LiteralPath $new -Destination $cur -Force -ErrorAction Stop; if((Get-Item -LiteralPath $cur).Length -eq $newSize){ $ok=$true; break } }catch{ Start-Sleep -Milliseconds 500 } }",
+            "if($ok){ $fs=[IO.File]::OpenRead($cur); $b=New-Object byte[] 2; [void]$fs.Read($b,0,2); $fs.Close(); if($b[0] -ne 0x4D -or $b[1] -ne 0x5A){ $ok=$false } }",
+            "if(-not $ok){ Log 'copy failed, restore backup'; Copy-Item -LiteralPath $bak -Destination $cur -Force }",
+            "Log ('copy ok='+$ok)",
+            # 4) 桌面快捷方式（图标跟 exe）
+            "try{ $desktop=[Environment]::GetFolderPath('Desktop'); $ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut((Join-Path $desktop '卡密后台.lnk')); $s.TargetPath=$cur; $s.WorkingDirectory=(Split-Path $cur); $s.IconLocation=($cur+',0'); $s.Description='卡密后台'; $s.Save(); Log 'shortcut created' }catch{ Log ('shortcut failed '+$_.Exception.Message) }",
+            # 5) 清理并重启新版
+            "Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue",
+            "if($ok){ Remove-Item -LiteralPath $bak -Force -ErrorAction SilentlyContinue }",
+            "Start-Sleep -Milliseconds 500",
+            "Start-Process -FilePath $cur -WorkingDirectory (Split-Path $cur)",
+            "Log 'new version started'",
+            "Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue",
+            "",
+        ])
+        # BOM 让 Windows PowerShell 正确读中文（快捷方式名）
+        ps1.write_bytes(b"\xef\xbb\xbf" + script.encode("utf-8"))
+        self.msg.setText(f"新版 v{latest} 校验通过，正在自动安装并重启…")
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                          "-WindowStyle", "Hidden", "-File", str(ps1)],
+                         creationflags=(getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                        | getattr(subprocess, "DETACHED_PROCESS", 0)))
+        QTimer.singleShot(600, QApplication.quit)
 
     # ----- 异步骨架：所有网络请求在子线程，主线程只更新界面 -----
     def _set_busy(self, busy, text=""):
