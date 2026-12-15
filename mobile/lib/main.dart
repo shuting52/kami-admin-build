@@ -10,16 +10,16 @@ import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
 // 卡密后台手机版 v1.1.0：功能对齐桌面后台 v3.2
-// 2027 新年皮肤（深酒红+中国红+鎏金）+ 小肥鱼启动特效
+// 科技版皮肤（深蓝+青+紫光晕）+ 小肥鱼启动特效
 // API 对接现有 Worker，请求格式与桌面 admin.py 一致：
 // POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
 
-const _wine = Color(0xFF5C0E14); // 深酒红
-const _red = Color(0xFFC81E1E); // 中国红
-const _gold = Color(0xFFD4AF37); // 鎏金
-const _cream = Color(0xFFFFE9C4); // 奶油金
-const _cardBg = Color(0x26FFE9C4);
-const _appVersion = '1.3.0'; // 本机版本，查 /app-version 比对
+const _deepBlue = Color(0xFF050B1E); // 科技深蓝
+const _violet = Color(0xFF7C3AED); // 科技紫
+const _cyan = Color(0xFF22D3EE); // 科技青
+const _ice = Color(0xFFE6F4FF); // 冰白
+const _cardBg = Color(0x26E6F4FF);
+const _appVersion = '1.4.0'; // 本机版本，查 /app-version 比对
 
 const tiers = <String, String>{
 'trial15': '青铜·15分钟试用（激活后15分钟到期）',
@@ -56,9 +56,9 @@ title: '卡密后台',
 debugShowCheckedModeBanner: false,
 theme: ThemeData(
 brightness: Brightness.dark,
-scaffoldBackgroundColor: _wine,
+scaffoldBackgroundColor: _deepBlue,
 colorScheme: const ColorScheme.dark(
-primary: _gold, secondary: _red, surface: _wine),
+primary: _cyan, secondary: _violet, surface: _deepBlue),
 useMaterial3: true,
 ),
 home: const SplashPage(),
@@ -101,7 +101,7 @@ return GestureDetector(
 onTap: _go,
 child: Scaffold(
 body: Stack(children: [
-const Positioned.fill(child: NewYearBg()),
+const Positioned.fill(child: TechBg()),
 AnimatedBuilder(
 animation: _c,
 builder: (_, __) => CustomPaint(
@@ -111,15 +111,15 @@ painter: FatFishPainter(_c.value),
 ),
 const Align(
 alignment: Alignment(0, 0.62),
-child: Text('卡密后台 · 2027',
+child: Text('卡密后台',
 style: TextStyle(
-color: _cream, fontSize: 26, fontWeight: FontWeight.bold,
+color: _ice, fontSize: 26, fontWeight: FontWeight.bold,
 letterSpacing: 4)),
 ),
 const Align(
 alignment: Alignment(0, 0.78),
 child: Text('点任意处跳过',
-style: TextStyle(color: Color(0x99FFE9C4), fontSize: 13)),
+style: TextStyle(color: Color(0x99E6F4FF), fontSize: 13)),
 ),
 ]),
 ),
@@ -149,7 +149,7 @@ final ripple = Paint()
 ..strokeWidth = 2.5;
 for (var i = 0; i < 4; i++) {
 final p = (t * 2 + i / 4) % 1.0;
-ripple.color = _gold.withValues(alpha: (1 - p) * 0.55);
+ripple.color = _cyan.withValues(alpha: (1 - p) * 0.55);
 canvas.drawOval(
 Rect.fromCenter(
 center: Offset(cx, cy + 62),
@@ -164,7 +164,7 @@ for (var i = 0; i < 22; i++) {
 final p = (t * 1.6 + i / 22) % 1.0;
 final bx = cx + 58 + math.sin(i * 2.7 + t * 9) * 16 + p * 26;
 final by = cy - 6 - p * 210;
-bubble.color = _cream.withValues(alpha: (1 - p) * 0.8);
+bubble.color = _ice.withValues(alpha: (1 - p) * 0.8);
 canvas.drawCircle(Offset(bx, by), 3 + (i % 4) * 2.2, bubble);
 }
 
@@ -260,16 +260,16 @@ bool shouldRepaint(FatFishPainter old) => old.t!= t;
 }
 
 
-// ---------- 液态折射玻璃统一 v2（卡密红金款，boli 参数） ----------
+// ---------- 液态折射玻璃统一 v2（卡密科技款，boli 参数） ----------
 // 参数：圆角24 / 折射高33.6 / 折射强67.2 / 色散 / 高光0.8 / 模糊0 /
-// vibrancy1.5 / 零底色（不铺任何底色，靠背景红金渐变+图案透出来）。
+// vibrancy1.5 / 零底色（不铺任何底色，靠背景深蓝科技渐变+网格节点透出来）。
 // 真 fragment shader 说明：Flutter 的 FragmentProgram 只能从 asset 加载
 // .frag 文件、还须在 pubspec 注册 shaders，且 backdrop 位移采样依赖
 // ImageFilter.shader 的 Flutter 版本；本机无 Flutter 可编译验证，单改
 // main.dart 做不了真位移。故按备选走 CustomPainter 边缘位移近似：
 // 以圆角矩形 SDF 同心内缩描边模拟折射带，强度剖面用 circleMap
 // profile=sqrt(1-(d/33.6)^2)（边缘最强、向内33.6px衰减到0），
-// 描边颜色取红→金→奶油的背景色阶模拟被弯折的背景，红/青蓝双边错位
+// 描边颜色取冰白→青→紫的背景色阶模拟被弯折的背景，紫/青双边错位
 // 模拟色散，左上边缘镜面高光峰值0.8。vibrancy 是真做：BackdropFilter
 // 套饱和度1.5色彩矩阵；模糊0=不做模糊、清透不磨砂。
 const _lgRadius = 24.0;
@@ -342,10 +342,10 @@ class _LiquidGlassPainter extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              _cream.withValues(alpha: peak * profile),
-              _gold.withValues(alpha: peak * 0.85 * profile),
-              const Color(0xFFFF5A3C).withValues(alpha: peak * 0.7 * profile),
-              _red.withValues(alpha: peak * 0.55 * profile),
+              _ice.withValues(alpha: peak * profile),
+              _cyan.withValues(alpha: peak * 0.85 * profile),
+              const Color(0xFF8B5CF6).withValues(alpha: peak * 0.7 * profile),
+              _violet.withValues(alpha: peak * 0.55 * profile),
             ],
             stops: const [0, 0.35, 0.7, 1],
           ).createShader(rect),
@@ -366,7 +366,7 @@ class _LiquidGlassPainter extends CustomPainter {
         ).createShader(rect),
     );
     canvas.restore();
-    // 色散：红边向左上错位、青蓝边向右下错位（内缩1px保证在裁剪内可见）
+    // 色散：紫边向左上错位、青边向右下错位（内缩1px保证在裁剪内可见）
     final inner = RRect.fromRectAndRadius(
         rect.deflate(1.1), const Radius.circular(_lgRadius - 1.1));
     canvas.save();
@@ -377,7 +377,7 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0xB3FF2D3C),
+        ..color = const Color(0xB38B5CF6),
     );
     canvas.restore();
     canvas.save();
@@ -404,7 +404,7 @@ class _LiquidGlassPainter extends CustomPainter {
           end: Alignment.bottomRight,
           colors: [
             Colors.white.withValues(alpha: _lgHighlight),
-            _cream.withValues(alpha: 0.38),
+            _ice.withValues(alpha: 0.38),
             Colors.white.withValues(alpha: 0.06),
           ],
           stops: const [0, 0.45, 1],
@@ -416,9 +416,9 @@ class _LiquidGlassPainter extends CustomPainter {
   bool shouldRepaint(_LiquidGlassPainter old) => false;
 }
 
-// ---------- 2027 新年背景 ----------
-class NewYearBg extends StatelessWidget {
-const NewYearBg({super.key});
+// ---------- 科技版背景 ----------
+class TechBg extends StatelessWidget {
+const TechBg({super.key});
 @override
 Widget build(BuildContext context) {
 return CustomPaint(painter: _BgPainter(), size: Size.infinite);
@@ -429,182 +429,85 @@ class _BgPainter extends CustomPainter {
 @override
 void paint(Canvas canvas, Size size) {
 try { _paint(canvas, size); } catch (_) {
-  canvas.drawRect(Offset.zero & size, Paint()..color = _wine);
+  canvas.drawRect(Offset.zero & size, Paint()..color = _deepBlue);
 }
 }
 void _paint(Canvas canvas, Size size) {
 final rect = Offset.zero & size;
+// 深蓝科技渐变
 canvas.drawRect(
 rect,
 Paint()
 ..shader = const LinearGradient(
 begin: Alignment.topLeft,
 end: Alignment.bottomRight,
-colors: [_wine, Color(0xFF8E1220), _red, Color(0xFFD9481C), _wine],
-stops: [0, 0.32, 0.58, 0.82, 1],
+colors: [Color(0xFF050B1E), Color(0xFF0A1F44), Color(0xFF0E3A6E)],
+stops: [0, 0.52, 1],
 ).createShader(rect));
-// 彩色光斑（给折射边缘带提供可弯折的色阶：橙/品红/金）
+// 青/紫光晕（给折射边缘带提供可弯折的色阶）
 for (final blob in <(Offset, double, Color)>[
-(Offset(size.width * 0.88, size.height * 0.14), size.width * 0.52, const Color(0xFFFF7A1A)),
-(Offset(size.width * 0.06, size.height * 0.46), size.width * 0.46, const Color(0xFFD81B60)),
-(Offset(size.width * 0.78, size.height * 0.78), size.width * 0.5, _gold),
-(Offset(size.width * 0.18, size.height * 0.9), size.width * 0.42, const Color(0xFFFF3D2E)),
+(Offset(size.width * 0.88, size.height * 0.12), size.width * 0.55, _cyan),
+(Offset(size.width * 0.04, size.height * 0.44), size.width * 0.48, _violet),
+(Offset(size.width * 0.80, size.height * 0.82), size.width * 0.52, const Color(0xFF2563EB)),
+(Offset(size.width * 0.16, size.height * 0.92), size.width * 0.42, _cyan),
 ]) {
 canvas.drawCircle(
 blob.$1,
 blob.$2,
 Paint()
 ..shader = RadialGradient(colors: [
-blob.$3.withValues(alpha: 0.34),
+blob.$3.withValues(alpha: 0.30),
 Colors.transparent,
 ]).createShader(Rect.fromCircle(center: blob.$1, radius: blob.$2)));
 }
-// 金色菱格纹图案（斜向双线，淡纹不抢字）
-final lattice = Paint()
-..color = _gold.withValues(alpha: 0.07)
+// 网格线（淡青，不抢字）
+final grid = Paint()
+..color = _cyan.withValues(alpha: 0.06)
 ..strokeWidth = 1;
-for (var x = -size.height; x < size.width; x += 30) {
-canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), lattice);
-canvas.drawLine(Offset(x + size.height, 0), Offset(x, size.height), lattice);
+for (var x = 0.0; x <= size.width; x += 36) {
+canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
 }
-// 暖金光晕
-canvas.drawCircle(
-Offset(size.width * 0.5, size.height * 0.3),
-size.width * 0.55,
-Paint()
-..shader = RadialGradient(colors: [
-_gold.withValues(alpha: 0.20),
-Colors.transparent,
-]).createShader(Rect.fromCircle(
-center: Offset(size.width * 0.5, size.height * 0.3),
-radius: size.width * 0.55)));
-// 灯笼
-for (var i = 0; i < 4; i++) {
-_lantern(canvas, Offset(size.width * (0.14 + i * 0.24), 64), i);
+for (var y = 0.0; y <= size.height; y += 36) {
+canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
 }
-// 烟花
-_firework(canvas, Offset(size.width * 0.82, size.height * 0.22), 52);
-_firework(canvas, Offset(size.width * 0.16, size.height * 0.34), 38);
-_firework(canvas, Offset(size.width * 0.68, size.height * 0.52), 30);
-// 梅花枝（左下+右上）
-_plum(canvas, Offset(6, size.height - 30), 1);
-_plum(canvas, Offset(size.width - 6, 120), -1);
-// 金色火花
-final rnd = math.Random(2027);
-final spark = Paint()..color = _gold;
-for (var i = 0; i < 90; i++) {
-spark.color = _gold.withValues(alpha: 0.25 + rnd.nextDouble() * 0.6);
-canvas.drawCircle(
-Offset(rnd.nextDouble() * size.width,
-rnd.nextDouble() * size.height),
-0.8 + rnd.nextDouble() * 1.8,
-spark);
-}
-// 底部 2027 大字
-final tp = TextPainter(
-text: TextSpan(
-text: '2027',
-style: TextStyle(
-fontSize: size.width * 0.30,
-fontWeight: FontWeight.w900,
-color: _gold.withValues(alpha: 0.16))),
-textDirection: TextDirection.ltr,
-)..layout();
-tp.paint(canvas,
-Offset((size.width - tp.width) / 2, size.height - tp.height - 6));
-}
-
-void _lantern(Canvas canvas, Offset c, int i) {
-final line = Paint()
-..color = _gold
-..strokeWidth = 2;
-canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, c.dy - 30), line);
-final body = Rect.fromCenter(center: c, width: 52, height: 62);
-canvas.drawOval(
-body,
-Paint()
-..shader = const RadialGradient(colors: [
-Color(0xFFFF5A3C),
-_red,
-Color(0xFF8E1220),
-]).createShader(body));
-final rib = Paint()
-..style = PaintingStyle.stroke
-..strokeWidth = 1.2
-..color = _gold.withValues(alpha: 0.65);
-for (final f in [-0.66, -0.33, 0.0, 0.33, 0.66]) {
-canvas.drawOval(
-Rect.fromCenter(
-center: c, width: 52 * (1 - f.abs()) + 2, height: 62),
-rib);
-}
-canvas.drawRect(
-Rect.fromCenter(center: Offset(c.dx, c.dy - 33), width: 26, height: 7),
-Paint()..color = _gold);
-canvas.drawRect(
-Rect.fromCenter(center: Offset(c.dx, c.dy + 33), width: 26, height: 7),
-Paint()..color = _gold);
-// 福字
-final tp = TextPainter(
-text: const TextSpan(
-text: '福',
-style: TextStyle(
-fontSize: 24, fontWeight: FontWeight.bold, color: _cream)),
-textDirection: TextDirection.ltr,
-)..layout();
-tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
-// 流苏
-for (var k = -2; k <= 2; k++) {
-canvas.drawLine(Offset(c.dx + k * 4, c.dy + 37),
-Offset(c.dx + k * 5, c.dy + 58), line);
-}
-}
-
-void _firework(Canvas canvas, Offset c, double r) {
-final p = Paint()
-..strokeWidth = 2
-..strokeCap = StrokeCap.round;
-for (var i = 0; i < 18; i++) {
-final a = i / 18 * math.pi * 2;
-p.color = (i.isEven? _gold: _cream).withValues(alpha: 0.75);
+// 对角光线（斜向光带，青/紫交替）
+for (final beam in <(double, double, Color, double)>[
+(0.72, 46, _cyan, 0.10),
+(0.58, 18, _violet, 0.12),
+(1.08, 30, _cyan, 0.07),
+(0.22, 12, _ice, 0.06),
+]) {
 canvas.drawLine(
-c + Offset(math.cos(a) * r * 0.35, math.sin(a) * r * 0.35),
-c + Offset(math.cos(a) * r, math.sin(a) * r),
-p);
-canvas.drawCircle(
-c + Offset(math.cos(a) * r, math.sin(a) * r), 2.2, p);
+Offset(-size.width * 0.25, size.height * beam.$1),
+Offset(size.width * 0.75, size.height * (beam.$1 - 0.85)),
+Paint()
+..color = beam.$3.withValues(alpha: beam.$4)
+..strokeWidth = beam.$2
+..strokeCap = StrokeCap.round);
+}
+// 粒子节点连线（固定种子，画面稳定不跳）
+final rnd = math.Random(42);
+final nodes = <Offset>[
+for (var i = 0; i < 46; i++)
+Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height),
+];
+final link = Paint()
+..color = _cyan.withValues(alpha: 0.16)
+..strokeWidth = 1;
+for (var a = 0; a < nodes.length; a++) {
+for (var b = a + 1; b < nodes.length; b++) {
+if ((nodes[a] - nodes[b]).distance < 130) {
+canvas.drawLine(nodes[a], nodes[b], link);
 }
 }
-
-void _plum(Canvas canvas, Offset base, int dir) {
-final branch = Paint()
-..color = const Color(0xFF3A1A12)
-..strokeWidth = 5
-..strokeCap = StrokeCap.round;
-final end = base + Offset(120.0 * dir, -90);
-canvas.drawLine(base, end, branch);
-canvas.drawLine(base + Offset(50.0 * dir, -38),
-base + Offset(96.0 * dir, -110), branch..strokeWidth = 3.5);
-final rnd = math.Random(dir > 0? 7: 9);
-for (var i = 0; i < 16; i++) {
-final f = rnd.nextDouble();
-final c = Offset.lerp(base, end, f)! +
-Offset((rnd.nextDouble() - 0.5) * 44,
-(rnd.nextDouble() - 0.5) * 44 - 12);
-_blossom(canvas, c, 7 + rnd.nextDouble() * 6);
 }
+for (var i = 0; i < nodes.length; i++) {
+final c = i % 5 == 0 ? _violet : (i % 3 == 0 ? _ice : _cyan);
+canvas.drawCircle(nodes[i], 5.5,
+Paint()..color = c.withValues(alpha: 0.16));
+canvas.drawCircle(nodes[i], 1.6 + (i % 3) * 0.7,
+Paint()..color = c.withValues(alpha: 0.85));
 }
-
-void _blossom(Canvas canvas, Offset c, double r) {
-final petal = Paint()..color = const Color(0xFFFFB7C9);
-for (var i = 0; i < 5; i++) {
-final a = i / 5 * math.pi * 2 - math.pi / 2;
-canvas.drawCircle(
-c + Offset(math.cos(a) * r * 0.62, math.sin(a) * r * 0.62),
-r * 0.58,
-petal);
-}
-canvas.drawCircle(c, r * 0.32, Paint()..color = _gold);
 }
 
 @override
@@ -737,18 +640,18 @@ return;
 final go = await showDialog<bool>(
 context: context,
 builder: (ctx) => AlertDialog(
-backgroundColor: _wine,
+backgroundColor: _deepBlue,
 title: Text('发现新版 v$latest',
-style: const TextStyle(color: _cream)),
+style: const TextStyle(color: _ice)),
 content: Text('当前 v$_appVersion\n$notes',
-style: const TextStyle(color: _cream)),
+style: const TextStyle(color: _ice)),
 actions: [
 TextButton(onPressed: () => Navigator.pop(ctx, false),
-child: const Text('稍后', style: TextStyle(color: _cream))),
+child: const Text('稍后', style: TextStyle(color: _ice))),
 ElevatedButton(onPressed: () => Navigator.pop(ctx, true),
-style: ElevatedButton.styleFrom(backgroundColor: _red),
+style: ElevatedButton.styleFrom(backgroundColor: _violet),
 child: const Text('立即更新',
-style: TextStyle(color: _cream))),
+style: TextStyle(color: _ice))),
 ],
 ),
 );
@@ -768,14 +671,14 @@ barrierDismissible: false,
 builder: (ctx) => StatefulBuilder(builder: (ctx, setState) {
 setDlg = setState;
 return AlertDialog(
-backgroundColor: _wine,
-title: const Text('软件更新', style: TextStyle(color: _cream)),
+backgroundColor: _deepBlue,
+title: const Text('软件更新', style: TextStyle(color: _ice)),
 content: Column(mainAxisSize: MainAxisSize.min, children: [
 LinearProgressIndicator(
 value: progress > 0 ? progress : null,
-color: _gold, backgroundColor: _cardBg),
+color: _cyan, backgroundColor: _cardBg),
 const SizedBox(height: 12),
-Text(status, style: const TextStyle(color: _cream)),
+Text(status, style: const TextStyle(color: _ice)),
 ]),
 );
 }),
@@ -897,11 +800,11 @@ if (confirm) {
 final ok = await showDialog<bool>(
 context: context,
 builder: (_) => AlertDialog(
-backgroundColor: _wine,
-title: Text('$verb卡密', style: const TextStyle(color: _cream)),
+backgroundColor: _deepBlue,
+title: Text('$verb卡密', style: const TextStyle(color: _ice)),
 content: Text(
 '确定$verb选中的 ${sel.length} 张卡？${verb == '删除'? '\n删除后立即失效且不可恢复。': ''}',
-style: const TextStyle(color: _cream)),
+style: const TextStyle(color: _ice)),
 actions: [
 TextButton(
 onPressed: () => Navigator.pop(context, false),
@@ -946,13 +849,13 @@ final ok = await showDialog<bool>(
 context: context,
 builder: (_) => StatefulBuilder(
 builder: (ctx, setDlg) => AlertDialog(
-backgroundColor: _wine,
-title: const Text('续期', style: TextStyle(color: _cream)),
+backgroundColor: _deepBlue,
+title: const Text('续期', style: TextStyle(color: _ice)),
 content: DropdownButton<String>(
 value: tier,
 isExpanded: true,
-dropdownColor: _wine,
-style: const TextStyle(color: _cream),
+dropdownColor: _deepBlue,
+style: const TextStyle(color: _ice),
 items: tiers.entries
 .map((e) =>
 DropdownMenuItem(value: e.key, child: Text(e.value)))
@@ -983,18 +886,18 @@ final ok = await showDialog<bool>(
 context: context,
 builder: (_) => StatefulBuilder(
 builder: (ctx, setDlg) => AlertDialog(
-backgroundColor: _wine,
-title: const Text('减时间（选段位）', style: TextStyle(color: _cream)),
+backgroundColor: _deepBlue,
+title: const Text('减时间（选段位）', style: TextStyle(color: _ice)),
 content: Column(mainAxisSize: MainAxisSize.min, children: [
 DropdownButton<String>(
-value: tier, isExpanded: true, dropdownColor: _wine,
-style: const TextStyle(color: _cream),
+value: tier, isExpanded: true, dropdownColor: _deepBlue,
+style: const TextStyle(color: _ice),
 items: tiers.entries.map((e) => DropdownMenuItem(value: e.key,
 child: Text(e.key == 'forever' ? '王者·永久（扣光·立即到期）' : e.value))).toList(),
 onChanged: (v) => setDlg(() => tier = v ?? tier),
 ),
 if (hasPerm) const Text('含永久卡：确认后按星耀·1年折算剩余再扣，转为有限卡。',
-style: TextStyle(color: _gold)),
+style: TextStyle(color: _cyan)),
 ]),
 actions: [
 TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
@@ -1012,9 +915,9 @@ void _warn(String title, String body) {
 showDialog(
 context: context,
 builder: (_) => AlertDialog(
-backgroundColor: _wine,
-title: Text(title, style: const TextStyle(color: _cream)),
-content: Text(body, style: const TextStyle(color: _cream)),
+backgroundColor: _deepBlue,
+title: Text(title, style: const TextStyle(color: _ice)),
+content: Text(body, style: const TextStyle(color: _ice)),
 actions: [
 TextButton(
 onPressed: () => Navigator.pop(context),
@@ -1068,15 +971,15 @@ return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLe
 
 InputDecoration _dec(String label) => InputDecoration(
 labelText: label,
-labelStyle: const TextStyle(color: _cream),
+labelStyle: const TextStyle(color: _ice),
 filled: true,
 fillColor: Colors.transparent, // 零底色：玻璃下透背景
 enabledBorder: OutlineInputBorder(
 borderRadius: BorderRadius.circular(24),
-borderSide: const BorderSide(color: _gold)),
+borderSide: const BorderSide(color: _cyan)),
 focusedBorder: OutlineInputBorder(
 borderRadius: BorderRadius.circular(24),
-borderSide: const BorderSide(color: _gold, width: 2)),
+borderSide: const BorderSide(color: _cyan, width: 2)),
 );
 
 @override
@@ -1084,37 +987,37 @@ Widget build(BuildContext context) {
 final selCount = _rows.where((r) => r.selected).length;
 return Scaffold(
 body: Stack(children: [
-const Positioned.fill(child: NewYearBg()),
+const Positioned.fill(child: TechBg()),
 SafeArea(
 child: Column(children: [
-// 标题栏（深酒红+鎏金线，跟皮肤一体）
+// 标题栏（深蓝+青线，跟皮肤一体）
 Container(
 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
 decoration: const BoxDecoration(
-gradient: LinearGradient(colors: [_wine, _red, _wine]),
-border: Border(bottom: BorderSide(color: _gold)),
+gradient: LinearGradient(colors: [_deepBlue, Color(0xFF0A1F44), _deepBlue]),
+border: Border(bottom: BorderSide(color: _cyan)),
 ),
 child: Row(children: [
 ClipRRect(
 borderRadius: BorderRadius.circular(6),
 child: Image.asset('assets/app_icon.png',
 width: 30, height: 30,
-errorBuilder: (_, __, ___) => const Icon(Icons.key, color: _gold, size: 30)),
+errorBuilder: (_, __, ___) => const Icon(Icons.key, color: _cyan, size: 30)),
 ),
 const SizedBox(width: 10),
 const Text('卡密后台 v$_appVersion',
 style: TextStyle(
-color: _cream,
+color: _ice,
 fontSize: 18,
 fontWeight: FontWeight.bold)),
 const Spacer(),
 IconButton(
-icon: const Icon(Icons.system_update, color: _cream),
+icon: const Icon(Icons.system_update, color: _ice),
 tooltip: '检查更新',
 onPressed: _busy? null: () => _checkUpdate(true),
 ),
 IconButton(
-icon: const Icon(Icons.refresh, color: _cream),
+icon: const Icon(Icons.refresh, color: _ice),
 tooltip: '刷新',
 onPressed: _busy? null: _refresh,
 ),
@@ -1126,21 +1029,21 @@ padding: const EdgeInsets.all(14),
 children: [
 LiquidGlass(child: TextField(
 controller: _server,
-style: const TextStyle(color: _cream),
+style: const TextStyle(color: _ice),
 decoration: _dec('云验证服务器地址'),
 )),
 const SizedBox(height: 10),
 LiquidGlass(child: TextField(
 controller: _password,
 obscureText:!_showPw,
-style: const TextStyle(color: _cream),
+style: const TextStyle(color: _ice),
 decoration: _dec('后台密码（只存内存，不落盘）').copyWith(
 suffixIcon: IconButton(
 icon: Icon(
 _showPw
 ? Icons.visibility_off
 : Icons.visibility,
-color: _cream),
+color: _ice),
 onPressed: () =>
 setState(() => _showPw =!_showPw),
 ),
@@ -1149,8 +1052,8 @@ setState(() => _showPw =!_showPw),
 const SizedBox(height: 10),
 LiquidGlass(child: DropdownButtonFormField<String>(
 value: _tier,
-dropdownColor: _wine,
-style: const TextStyle(color: _cream),
+dropdownColor: _deepBlue,
+style: const TextStyle(color: _ice),
 decoration: _dec('选择时长档位'),
 items: tiers.entries
 .map((e) => DropdownMenuItem(
@@ -1165,7 +1068,7 @@ flex: 1,
 child: LiquidGlass(child: TextField(
 controller: _count,
 keyboardType: TextInputType.number,
-style: const TextStyle(color: _cream),
+style: const TextStyle(color: _ice),
 decoration: _dec('生成数量'),
 )),
 ),
@@ -1174,7 +1077,7 @@ Expanded(
 flex: 2,
 child: LiquidGlass(child: TextField(
 controller: _note,
-style: const TextStyle(color: _cream),
+style: const TextStyle(color: _ice),
 decoration: _dec('备注（可选）'),
 )),
 ),
@@ -1185,9 +1088,9 @@ style: FilledButton.styleFrom(
 backgroundColor: Colors.transparent, // 零底色
 shadowColor: Colors.transparent,
 elevation: 0,
-foregroundColor: _cream,
+foregroundColor: _ice,
 padding: const EdgeInsets.symmetric(vertical: 14),
-side: const BorderSide(color: _gold),
+side: const BorderSide(color: _cyan),
 shape: RoundedRectangleBorder(
 borderRadius: BorderRadius.circular(24)),
 ),
@@ -1200,8 +1103,8 @@ const SizedBox(height: 8),
 SizedBox(width: double.infinity, child: LiquidGlass(child: OutlinedButton(
 style: OutlinedButton.styleFrom(
 backgroundColor: Colors.transparent, // 零底色
-foregroundColor: _cream,
-side: const BorderSide(color: _gold),
+foregroundColor: _ice,
+side: const BorderSide(color: _cyan),
 shape: RoundedRectangleBorder(
 borderRadius: BorderRadius.circular(24))),
 onPressed: () => _copy(_lastKeys, '全部新卡'),
@@ -1211,16 +1114,16 @@ if (_msg.isNotEmpty)
 Padding(
 padding: const EdgeInsets.symmetric(vertical: 8),
 child: Text(_msg,
-style: const TextStyle(color: _gold)),
+style: const TextStyle(color: _cyan)),
 ),
 // 批量操作栏
 Row(children: [
 Checkbox(
 value: _rows.isNotEmpty &&
 _rows.every((r) => r.selected),
-activeColor: _red,
-checkColor: _cream,
-side: const BorderSide(color: _gold),
+activeColor: _violet,
+checkColor: _ice,
+side: const BorderSide(color: _cyan),
 onChanged: (v) => setState(() {
 for (final r in _rows) {
 r.selected = v?? false;
@@ -1228,7 +1131,7 @@ r.selected = v?? false;
 }),
 ),
 Text('全选 已选 $selCount 张 / 共 ${_rows.length} 张',
-style: const TextStyle(color: _cream)),
+style: const TextStyle(color: _ice)),
 ]),
 Wrap(spacing: 8, runSpacing: 8, children: [
 _opBtn('复制选中',
@@ -1248,37 +1151,37 @@ _opBtn(
 confirm: true)),
 ]),
 const SizedBox(height: 12),
-if (_busy) const LinearProgressIndicator(color: _gold),
+if (_busy) const LinearProgressIndicator(color: _cyan),
 ..._rows.map((r) => LiquidGlass(child: Card(
 color: Colors.transparent, // 零底色
 elevation: 0,
 shape: RoundedRectangleBorder(
 borderRadius: BorderRadius.circular(24),
-side: const BorderSide(color: _gold),
+side: const BorderSide(color: _cyan),
 ),
 child: ListTile(
 leading: Checkbox(
 value: r.selected,
-activeColor: _red,
-checkColor: _cream,
-side: const BorderSide(color: _gold),
+activeColor: _violet,
+checkColor: _ice,
+side: const BorderSide(color: _cyan),
 onChanged: (v) =>
 setState(() => r.selected = v?? false),
 ),
 title: Text(r.key,
 style: const TextStyle(
-color: _cream,
+color: _ice,
 fontWeight: FontWeight.bold)),
 subtitle: Text(
 '${tierShort[r.tier]?? r.tier} · ${_remaining(r)} · ${_status(r)} · 到期 ${_expires(r)}'
 '${r.note.isNotEmpty? ' · ${r.note}': ''}',
-style: const TextStyle(color: _gold),
+style: const TextStyle(color: _cyan),
 ),
 trailing: r.key.startsWith('****')
 ? null
 : IconButton(
 icon: const Icon(Icons.copy,
-color: _cream),
+color: _ice),
 onPressed: () => _copy([r.key], ''),
 ),
 onTap: () =>
@@ -1290,7 +1193,7 @@ const Padding(
 padding: EdgeInsets.all(24),
 child: Text('还没有卡密，填密码后点「生成卡密」或右上刷新。',
 textAlign: TextAlign.center,
-style: TextStyle(color: _cream)),
+style: TextStyle(color: _ice)),
 ),
 ],
 ),
@@ -1305,7 +1208,7 @@ Widget _opBtn(String label, VoidCallback fn) {
 return LiquidGlass(child: OutlinedButton(
 style: OutlinedButton.styleFrom(
 backgroundColor: Colors.transparent, // 零底色
-foregroundColor: _cream, side: const BorderSide(color: _gold),
+foregroundColor: _ice, side: const BorderSide(color: _cyan),
 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
 onPressed: _busy? null: fn,
 child: Text(label),
@@ -1353,20 +1256,20 @@ class _SimpleFallbackState extends State<SimpleFallback> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
-        backgroundColor: _wine,
+        backgroundColor: _deepBlue,
         body: SafeArea(child: Padding(padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('卡密后台（简单版）', style: TextStyle(color: _cream, fontSize: 22, fontWeight: FontWeight.bold)),
+            const Text('卡密后台（简单版）', style: TextStyle(color: _ice, fontSize: 22, fontWeight: FontWeight.bold)),
             if (widget.error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _gold, fontSize: 12))),
-            TextField(controller: _server, style: const TextStyle(color: _cream),
-              decoration: const InputDecoration(labelText: '服务器地址', labelStyle: TextStyle(color: _cream))),
-            TextField(controller: _password, obscureText: true, style: const TextStyle(color: _cream),
-              decoration: const InputDecoration(labelText: '后台密码', labelStyle: TextStyle(color: _cream))),
+              child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _cyan, fontSize: 12))),
+            TextField(controller: _server, style: const TextStyle(color: _ice),
+              decoration: const InputDecoration(labelText: '服务器地址', labelStyle: TextStyle(color: _ice))),
+            TextField(controller: _password, obscureText: true, style: const TextStyle(color: _ice),
+              decoration: const InputDecoration(labelText: '后台密码', labelStyle: TextStyle(color: _ice))),
             const SizedBox(height: 16),
             FilledButton(onPressed: _busy ? null : _gen, child: const Text('生成 1 张月卡并复制')),
             const SizedBox(height: 12),
-            SelectableText(_msg, style: const TextStyle(color: _cream)),
+            SelectableText(_msg, style: const TextStyle(color: _ice)),
           ]))),
       ),
     );

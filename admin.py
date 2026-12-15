@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit)
 
-# 卡密后台 v4.1（修自动更新后新版不自动打开：重启验活+多路启动+失败弹窗；液态折射玻璃红金款；删底部六按钮，操作走右键菜单；onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压）v3.7（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v4.1（修自动更新后新版不自动打开：重启验活+多路启动+失败弹窗；液态折射玻璃科技青蓝款；删底部六按钮，操作走右键菜单；onedir 文件夹版，更新走 zip 解压覆盖，不再单文件临时解压；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深蓝标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.1"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.2"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1213,220 +1213,190 @@ def icon_pixmap(size=40):
     except Exception:
         return QPixmap()
 
-# 2027 新年皮肤 v2 液态折射玻璃（boli 参数）：圆角24 / 折射高33.6 / 折射强67.2 /
+# 科技版皮肤液态折射玻璃（boli 参数）：圆角24 / 折射高33.6 / 折射强67.2 /
 # 色散开 / 高光0.8 / 模糊0 / vibrancy1.5 / 零底色。控件近零底色（alpha<=0.08，
-# 表格为可读性留 0.18 深酒红微 tint），奶油金字；折射/色散/锐边高光由
+# 表格为可读性留深蓝微 tint），冰白/浅青字、青色边框；折射/色散/锐边高光由
 # LiquidRefractionOverlay 在边缘带逐像素采样背景完成，QSS 只留极淡边框。
 GLASS_QSS = """
-QLabel { color: #ffe9c4; font-size: 14px; background: transparent; }
-QLabel#title { font-size: 19px; font-weight: bold; color: #ffd98a; }
-QLabel#msg { color: #ffd98a; font-weight: bold; }
-QLineEdit, QSpinBox { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,220,160,0.55);
-    border-radius: 24px; padding: 6px 10px; color: #fff6e0; font-size: 14px;
-    selection-background-color: #e8b34b; selection-color: #5a0f14; }
-QLineEdit:focus, QSpinBox:focus { border: 1px solid #ffd98a; background: rgba(255,255,255,0.10); }
+QLabel { color: #eaf6ff; font-size: 14px; background: transparent; }
+QLabel#title { font-size: 19px; font-weight: bold; color: #a5f3fc; }
+QLabel#msg { color: #7dd3fc; font-weight: bold; }
+QLineEdit, QSpinBox { background: rgba(255,255,255,0.05); border: 1px solid rgba(56,189,248,0.55);
+    border-radius: 24px; padding: 6px 10px; color: #eaf6ff; font-size: 14px;
+    selection-background-color: #0ea5e9; selection-color: #ffffff; }
+QLineEdit:focus, QSpinBox:focus { border: 1px solid #22d3ee; background: rgba(56,189,248,0.10); }
 QComboBox { background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,220,160,0.60); border-radius: 24px;
-    padding: 8px 14px; color: #fff6e0; font-size: 16px; font-weight: bold; }
-QComboBox:hover { border-color: #ffd98a; background: rgba(255,255,255,0.12); }
-QComboBox:focus { border: 1px solid #ffd98a; }
+    border: 1px solid rgba(56,189,248,0.60); border-radius: 24px;
+    padding: 8px 14px; color: #eaf6ff; font-size: 16px; font-weight: bold; }
+QComboBox:hover { border-color: #38bdf8; background: rgba(56,189,248,0.12); }
+QComboBox:focus { border: 1px solid #22d3ee; }
 QComboBox::drop-down { border: none; width: 34px; }
 QComboBox::down-arrow { width: 0; height: 0; border-left: 6px solid transparent;
-    border-right: 6px solid transparent; border-top: 8px solid #ffd98a; }
-QComboBox QAbstractItemView { background: rgba(94,10,18,0.97);
-    border: 1px solid rgba(255,205,110,0.85); border-radius: 12px; color: #ffe9c4;
+    border-right: 6px solid transparent; border-top: 8px solid #22d3ee; }
+QComboBox QAbstractItemView { background: rgba(7,22,48,0.97);
+    border: 1px solid rgba(34,211,238,0.75); border-radius: 12px; color: #eaf6ff;
     font-size: 15px; outline: none; padding: 4px; }
 QComboBox QAbstractItemView::item { min-height: 34px; padding: 4px 10px; border-radius: 8px; }
-QComboBox QAbstractItemView::item:selected { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-    stop:0 #d93a2b, stop:1 #a31621); color: #ffe9c4; }
-QPushButton { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,220,160,0.55);
-    border-radius: 24px; padding: 7px 12px; color: #fff0d0; font-size: 14px; }
-QPushButton:hover { background: rgba(255,255,255,0.13); border-color: #ffd98a; }
-QPushButton:pressed { background: rgba(255,205,110,0.22); }
-QPushButton:disabled { color: rgba(255,233,196,0.45); border-color: rgba(255,220,160,0.25); }
-QPushButton#genBtn { background: rgba(255,72,40,0.22);
-    border: 1px solid rgba(255,217,138,0.88); color: #fff8e6;
+QComboBox QAbstractItemView::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+    stop:0 #0891b2, stop:1 #1d4ed8); color: #ffffff; }
+QPushButton { background: rgba(255,255,255,0.05); border: 1px solid rgba(56,189,248,0.55);
+    border-radius: 24px; padding: 7px 12px; color: #eaf6ff; font-size: 14px; }
+QPushButton:hover { background: rgba(56,189,248,0.13); border-color: #38bdf8; }
+QPushButton:pressed { background: rgba(56,189,248,0.22); }
+QPushButton:disabled { color: rgba(186,230,253,0.45); border-color: rgba(56,189,248,0.25); }
+QPushButton#genBtn { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+    stop:0 #06b6d4, stop:0.55 #0284c7, stop:1 #2563eb);
+    border: 1px solid rgba(103,232,249,0.90); color: #ffffff;
     font-size: 17px; font-weight: bold; border-radius: 24px; }
-QPushButton#genBtn:hover { background: rgba(255,88,48,0.34); }
-QPushButton#genBtn:pressed { background: rgba(255,72,40,0.45); }
-QPushButton#delBtn { color: #ffb3a0; font-weight: bold; }
-QPushButton#delBtn:hover { background: rgba(255,60,40,0.25); border-color: #ff8a70; }
-QCheckBox { color: #ffe9c4; font-size: 14px; background: transparent; spacing: 6px; }
+QPushButton#genBtn:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+    stop:0 #22d3ee, stop:0.55 #0ea5e9, stop:1 #3b82f6); }
+QPushButton#genBtn:pressed { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+    stop:0 #0891b2, stop:0.55 #0369a1, stop:1 #1d4ed8); }
+QPushButton#delBtn { color: #fca5a5; font-weight: bold; }
+QPushButton#delBtn:hover { background: rgba(239,68,68,0.22); border-color: #f87171; }
+QCheckBox { color: #eaf6ff; font-size: 14px; background: transparent; spacing: 6px; }
 QCheckBox::indicator { width: 18px; height: 18px; border-radius: 6px;
-    border: 1px solid rgba(255,220,160,0.70); background: rgba(255,255,255,0.08); }
-QCheckBox::indicator:checked { background: rgba(255,72,40,0.60); border-color: #ffd98a; }
-QTableWidget { background: rgba(46,4,10,0.18); alternate-background-color: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,220,160,0.55); border-radius: 24px; color: #fff3d6;
-    font-size: 14px; gridline-color: rgba(255,205,110,0.28); }
+    border: 1px solid rgba(56,189,248,0.70); background: rgba(255,255,255,0.08); }
+QCheckBox::indicator:checked { background: rgba(14,165,233,0.65); border-color: #22d3ee; }
+QTableWidget { background: rgba(5,20,45,0.32); alternate-background-color: rgba(56,189,248,0.05);
+    border: 1px solid rgba(56,189,248,0.55); border-radius: 24px; color: #eaf6ff;
+    font-size: 14px; gridline-color: rgba(56,189,248,0.28); }
 QTableWidget::item { padding: 6px 6px; }
-QTableWidget::item:selected { background: rgba(232,179,75,0.88); color: #5a0f14; font-weight: bold; }
-QHeaderView::section { background: rgba(120,12,22,0.45); color: #ffe9c4; font-weight: bold;
-    border: none; border-bottom: 1px solid rgba(255,205,110,0.65); padding: 10px 8px; font-size: 14px; }
-QTextEdit { background: rgba(46,4,10,0.18); border: 1px solid rgba(255,220,160,0.55);
-    border-radius: 24px; color: #fff3d6; font-size: 14px; padding: 8px; }
-QFrame#glassCard { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,220,160,0.50);
+QTableWidget::item:selected { background: rgba(14,165,233,0.88); color: #ffffff; font-weight: bold; }
+QHeaderView::section { background: rgba(10,31,68,0.68); color: #bae6fd; font-weight: bold;
+    border: none; border-bottom: 1px solid rgba(34,211,238,0.65); padding: 10px 8px; font-size: 14px; }
+QTextEdit { background: rgba(5,20,45,0.32); border: 1px solid rgba(56,189,248,0.55);
+    border-radius: 24px; color: #eaf6ff; font-size: 14px; padding: 8px; }
+QFrame#glassCard { background: rgba(255,255,255,0.04); border: 1px solid rgba(56,189,248,0.50);
     border-radius: 24px; }
 QSpinBox::up-button, QSpinBox::down-button { width: 0; height: 0; border: none; }
-QMenu { background: rgba(94,10,18,0.97); border: 1px solid rgba(255,205,110,0.85); border-radius: 10px; color: #ffe9c4; font-size: 14px; padding: 6px; }
+QMenu { background: rgba(7,22,48,0.97); border: 1px solid rgba(34,211,238,0.75); border-radius: 10px; color: #eaf6ff; font-size: 14px; padding: 6px; }
 QMenu::item { padding: 8px 28px 8px 16px; border-radius: 6px; }
-QMenu::item:selected { background: #c0272d; color: #ffe9c4; }
-QMenu::separator { height: 1px; background: rgba(255,205,110,0.5); margin: 5px 8px; }
+QMenu::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+    stop:0 #0891b2, stop:1 #1d4ed8); color: #ffffff; }
+QMenu::separator { height: 1px; background: rgba(56,189,248,0.50); margin: 5px 8px; }
 QScrollBar:vertical { background: rgba(255,255,255,0.06); width: 10px; border-radius: 5px; }
-QScrollBar::handle:vertical { background: rgba(232,179,75,0.60); border-radius: 5px; min-height: 30px; }
+QScrollBar::handle:vertical { background: rgba(56,189,248,0.55); border-radius: 5px; min-height: 30px; }
 QScrollBar:horizontal { background: rgba(255,255,255,0.06); height: 10px; border-radius: 5px; }
-QScrollBar::handle:horizontal { background: rgba(232,179,75,0.60); border-radius: 5px; min-width: 30px; }
+QScrollBar::handle:horizontal { background: rgba(56,189,248,0.55); border-radius: 5px; min-width: 30px; }
 QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-    stop:0 #5e0a12, stop:0.5 #a31621, stop:0.82 #d94a24, stop:1 #e8862a); }
+    stop:0 #050b1e, stop:0.55 #0a1f44, stop:1 #0e3a6e); }
 """
 
-def _draw_lantern(pa, cx, top, w, h, sway=0.0):
-    """红灯笼：金顶金底、竖骨、福字、流苏。"""
-    cx = cx + sway
-    pa.save()
-    pa.setPen(QPen(QColor(232, 179, 75), 2))
-    pa.drawLine(QPointF(cx, top - 26), QPointF(cx, top))
-    body = QRectF(cx - w / 2, top, w, h)
-    grad = QRadialGradient(body.center(), w * 0.72)
-    grad.setColorAt(0, QColor(240, 84, 52))
-    grad.setColorAt(0.65, QColor(205, 38, 40))
-    grad.setColorAt(1, QColor(150, 18, 28))
-    pa.setBrush(QBrush(grad))
-    pa.setPen(QPen(QColor(255, 205, 110, 200), 1.4))
-    pa.drawEllipse(body)
-    pa.setBrush(Qt.NoBrush)
-    pa.setPen(QPen(QColor(255, 190, 90, 130), 1.2))
-    for f in (-0.72, -0.42, 0.42, 0.72):
-        pa.drawEllipse(QRectF(cx - w / 2 * abs(f) - w * 0.14, top, w * (abs(f) + 0.28), h))
-    pa.setBrush(QBrush(QColor(232, 179, 75)))
-    pa.setPen(Qt.NoPen)
-    pa.drawRoundedRect(QRectF(cx - w * 0.2, top - 7, w * 0.4, 9), 3, 3)
-    pa.drawRoundedRect(QRectF(cx - w * 0.2, top + h - 2, w * 0.4, 9), 3, 3)
-    pa.setPen(QColor(255, 233, 196))
-    pa.setFont(QFont("Microsoft YaHei", max(13, int(w * 0.34)), QFont.Bold))
-    pa.drawText(body, Qt.AlignCenter, "福")
-    pa.setPen(QPen(QColor(232, 179, 75), 2))
-    for dx in (-10, -5, 0, 5, 10):
-        pa.drawLine(QPointF(cx + dx, top + h + 7), QPointF(cx + dx * 1.3, top + h + 34))
-    pa.restore()
-
-def _draw_plum(pa, x, y, scale, flip=1):
-    """梅花枝：深棕枝条 + 粉梅五瓣 + 金蕊。"""
-    pa.save()
-    pa.translate(x, y)
-    pa.scale(flip * scale, scale)
-    pa.setPen(QPen(QColor(74, 32, 22, 220), 5, Qt.SolidLine, Qt.RoundCap))
-    branch = QPainterPath(QPointF(0, 0))
-    branch.cubicTo(QPointF(60, -14), QPointF(120, -34), QPointF(185, -30))
-    pa.drawPath(branch)
-    pa.setPen(QPen(QColor(74, 32, 22, 200), 3, Qt.SolidLine, Qt.RoundCap))
-    twig = QPainterPath(QPointF(70, -18))
-    twig.cubicTo(QPointF(95, -44), QPointF(115, -58), QPointF(140, -64))
-    pa.drawPath(twig)
-    rng = random.Random(2027)
-    spots = [(28, -8), (62, -20), (96, -28), (128, -32), (162, -30), (104, -50), (136, -62), (46, -2)]
-    for fx, fy in spots:
-        r = rng.uniform(9, 14)
-        for i in range(5):
-            a = math.radians(i * 72 - 90)
-            petal = QPointF(fx + math.cos(a) * r * 0.62, fy + math.sin(a) * r * 0.62)
-            pa.setBrush(QBrush(QColor(255, 168, 188, 235)))
-            pa.setPen(QPen(QColor(220, 90, 120, 160), 1))
-            pa.drawEllipse(petal, r * 0.58, r * 0.58)
-        pa.setBrush(QBrush(QColor(255, 214, 110)))
-        pa.setPen(Qt.NoPen)
-        pa.drawEllipse(QPointF(fx, fy), 3.2, 3.2)
-    pa.restore()
-
-def _draw_firework(pa, cx, cy, r, color, alpha=170):
-    pa.save()
-    for i in range(18):
-        a = math.radians(i * 20)
-        c = QColor(color)
-        c.setAlpha(alpha)
-        pa.setPen(QPen(c, 2, Qt.SolidLine, Qt.RoundCap))
-        pa.drawLine(QPointF(cx + math.cos(a) * r * 0.35, cy + math.sin(a) * r * 0.35),
-                    QPointF(cx + math.cos(a) * r, cy + math.sin(a) * r))
-        pa.setBrush(QBrush(c)); pa.setPen(Qt.NoPen)
-        pa.drawEllipse(QPointF(cx + math.cos(a) * r, cy + math.sin(a) * r), 2.6, 2.6)
-    pa.restore()
-
-def paint_newyear(pa, rect, t=0.0):
-    """2027 新年背景 v2：红金彩色渐变 + 斜纹菱格点阵（供折射显形）+ 灯笼/梅花/烟花/2027。"""
+def paint_tech_bg(pa, rect, t=0.0):
+    """科技版背景：深蓝科技渐变 + 网格线 + 对角光线 + 粒子节点连线 + 青/紫光晕。"""
     w, h = rect.width(), rect.height()
-    # 彩色渐变：深酒红→中国红→橙红→鎏金（对角），给边缘折射足够色差
+    # 深蓝科技渐变（对角）：#050B1E -> #0A1F44 -> #0E3A6E，给边缘折射足够色差
     grad = QLinearGradient(0, 0, w, h)
-    grad.setColorAt(0, QColor(74, 6, 14))
-    grad.setColorAt(0.38, QColor(150, 16, 28))
-    grad.setColorAt(0.68, QColor(205, 52, 32))
-    grad.setColorAt(0.88, QColor(232, 116, 32))
-    grad.setColorAt(1, QColor(240, 176, 48))
+    grad.setColorAt(0, QColor(5, 11, 30))       # #050B1E
+    grad.setColorAt(0.55, QColor(10, 31, 68))   # #0A1F44
+    grad.setColorAt(1, QColor(14, 58, 110))     # #0E3A6E
     pa.fillRect(rect, QBrush(grad))
-    for gx, gy, gr, gc in ((0.5, 0.32, 0.62, QColor(255, 170, 80, 52)),
-                           (0.08, 0.92, 0.45, QColor(255, 80, 140, 44)),
-                           (0.95, 0.06, 0.40, QColor(255, 214, 110, 56)),
-                           (0.78, 0.85, 0.38, QColor(64, 200, 190, 26))):
+    # 青/紫光晕
+    for gx, gy, gr, gc in ((0.92, 0.05, 0.48, QColor(34, 211, 238, 64)),
+                           (0.05, 0.95, 0.50, QColor(139, 92, 246, 58)),
+                           (0.22, 0.30, 0.42, QColor(14, 165, 233, 40)),
+                           (0.85, 0.88, 0.40, QColor(167, 139, 250, 36))):
         glow = QRadialGradient(w * gx, h * gy, max(w, h) * gr)
         glow.setColorAt(0, gc)
         c0 = QColor(gc); c0.setAlpha(0)
         glow.setColorAt(1, c0)
         pa.fillRect(rect, QBrush(glow))
-    # 斜纹菱格 + 点阵：折射带位移采样时弯折可见（低 alpha，不抢文字）
     pa.save()
     pa.setClipRect(rect)
-    step = 56
-    pa.setPen(QPen(QColor(255, 233, 196, 30), 2))
-    x = -int(h) - step
-    while x < w + step:
-        pa.drawLine(QPointF(x, 0), QPointF(x + h, h))
+    # 网格线：细格 + 粗格，折射带位移采样时弯折可见（低 alpha，不抢文字）
+    step = 44
+    pa.setPen(QPen(QColor(56, 189, 248, 26), 1))
+    x = float(step)
+    while x < w:
+        pa.drawLine(QPointF(x, 0), QPointF(x, h))
         x += step
-    pa.setPen(QPen(QColor(46, 4, 10, 38), 2))
-    x = -step
-    while x < w + h + step:
-        pa.drawLine(QPointF(x, 0), QPointF(x - h, h))
-        x += step
+    y = float(step)
+    while y < h:
+        pa.drawLine(QPointF(0, y), QPointF(w, y))
+        y += step
+    pa.setPen(QPen(QColor(56, 189, 248, 48), 1))
+    x = float(step * 5)
+    while x < w:
+        pa.drawLine(QPointF(x, 0), QPointF(x, h))
+        x += step * 5
+    y = float(step * 5)
+    while y < h:
+        pa.drawLine(QPointF(0, y), QPointF(w, y))
+        y += step * 5
+    # 网格交点小点
     pa.setPen(Qt.NoPen)
-    pa.setBrush(QBrush(QColor(255, 240, 210, 64)))
-    row = 0
-    yy = 22.0
+    pa.setBrush(QBrush(QColor(125, 211, 252, 70)))
+    yy = float(step * 2)
     while yy < h:
-        xx = 22.0 + (22.0 if row % 2 else 0.0)
+        xx = float(step * 2)
         while xx < w:
-            pa.drawEllipse(QPointF(xx, yy), 2.0, 2.0)
-            xx += 44.0
-        yy += 44.0
-        row += 1
-    pa.restore()
-    rng = random.Random(20270101)
-    for _ in range(90):  # 金色火花
-        x, y = rng.uniform(0, w), rng.uniform(0, h)
-        r = rng.uniform(0.8, 2.6)
-        tw = 0.55 + 0.45 * math.sin(t * 2.2 + x * 0.05)
-        pa.setBrush(QBrush(QColor(255, 214, 110, int(150 * tw))))
+            pa.drawEllipse(QPointF(xx, yy), 1.6, 1.6)
+            xx += step * 2
+        yy += step * 2
+    # 对角光线：宽幅斜射光束（低 alpha 平行四边形）+ 细亮芯线
+    for fx, bw, bc in ((-0.18, 96, QColor(34, 211, 238, 18)),
+                       (0.34, 48, QColor(139, 92, 246, 16)),
+                       (0.72, 128, QColor(56, 189, 248, 14))):
+        x0 = w * fx
+        beam = QPainterPath(QPointF(x0, h))
+        beam.lineTo(QPointF(x0 + h * 0.55, 0))
+        beam.lineTo(QPointF(x0 + h * 0.55 + bw, 0))
+        beam.lineTo(QPointF(x0 + bw, h))
+        beam.closeSubpath()
         pa.setPen(Qt.NoPen)
-        pa.drawEllipse(QPointF(x, y), r, r)
-    _draw_firework(pa, w * 0.86, h * 0.2, 62, QColor(255, 205, 110), 150)
-    _draw_firework(pa, w * 0.68, h * 0.12, 40, QColor(255, 168, 188), 130)
-    _draw_firework(pa, w * 0.14, h * 0.78, 48, QColor(255, 205, 110), 110)
-    sway = math.sin(t * 1.4) * 4
-    _draw_lantern(pa, 64, 34, 86, 72, sway)
-    _draw_lantern(pa, w - 64, 34, 86, 72, -sway)
-    _draw_lantern(pa, 150, 16, 54, 46, -sway * 0.7)
-    _draw_lantern(pa, w - 150, 16, 54, 46, sway * 0.7)
-    _draw_plum(pa, -6, h - 26, 1.0, flip=1)
-    _draw_plum(pa, w + 6, 66, 0.85, flip=-1)
-    pa.save()
-    pa.setPen(QColor(255, 205, 110, 46))
-    pa.setFont(QFont("Microsoft YaHei", 92, QFont.Bold))
-    pa.drawText(QRectF(0, h - 128, w, 118), Qt.AlignHCenter | Qt.AlignBottom, "2027")
+        pa.setBrush(QBrush(bc))
+        pa.drawPath(beam)
+    pa.setPen(QPen(QColor(103, 232, 249, 90), 1.4))
+    for fx in (-0.18, 0.34, 0.72):
+        x0 = w * fx
+        pa.drawLine(QPointF(x0, h), QPointF(x0 + h * 0.55, 0))
+    pa.setPen(QPen(QColor(125, 211, 252, 20), 1))
+    x = -float(h)
+    while x < w + h:
+        pa.drawLine(QPointF(x, h), QPointF(x + h * 0.55, 0))
+        x += 176
+    # 粒子节点连线：定种子布局（静态缓存，不闪），近邻连线 + 节点光晕
+    rng = random.Random(20261215)
+    nodes = []
+    palette = (QColor(103, 232, 249), QColor(234, 246, 255),
+               QColor(167, 139, 250), QColor(56, 189, 248))
+    for i in range(72):
+        nodes.append((rng.uniform(0, w), rng.uniform(0, h),
+                      rng.uniform(0.9, 2.8), palette[i % len(palette)]))
+    max_d = min(170.0, max(w, h) * 0.17)
+    for i in range(len(nodes)):
+        x1, y1 = nodes[i][0], nodes[i][1]
+        for j in range(i + 1, len(nodes)):
+            x2, y2 = nodes[j][0], nodes[j][1]
+            d = math.hypot(x2 - x1, y2 - y1)
+            if d < max_d:
+                pa.setPen(QPen(QColor(96, 200, 255, int(72 * (1 - d / max_d))), 1))
+                pa.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+    pa.setPen(Qt.NoPen)
+    for nx, ny, nr, nc in nodes:
+        tw = 0.55 + 0.45 * math.sin(t * 2.2 + nx * 0.05 + ny * 0.03)
+        halo = QColor(nc); halo.setAlpha(int(34 * tw))
+        pa.setBrush(QBrush(halo))
+        pa.drawEllipse(QPointF(nx, ny), nr * 3.0, nr * 3.0)
+        core = QColor(nc); core.setAlpha(int(190 * tw))
+        pa.setBrush(QBrush(core))
+        pa.drawEllipse(QPointF(nx, ny), nr, nr)
+    # 四角暗角，压住边缘、衬托中央玻璃
+    vig = QRadialGradient(w * 0.5, h * 0.45, max(w, h) * 0.78)
+    vig.setColorAt(0, QColor(2, 6, 20, 0))
+    vig.setColorAt(0.72, QColor(2, 6, 20, 0))
+    vig.setColorAt(1, QColor(2, 6, 20, 92))
+    pa.fillRect(rect, QBrush(vig))
     pa.restore()
 
 
-# ---------------- 液态折射玻璃 v2（boli 参数，卡密红金款） ----------------
+# ---------------- 液态折射玻璃 v2（boli 参数，卡密科技青蓝款） ----------------
 # 圆角24 / 折射高33.6 / 折射强67.2 / 色散开 / 高光0.8 / 模糊0 / vibrancy1.5 / 零底色。
 # Qt/QSS 无真折射：把窗口背景渲染成图，仅在控件边缘 33.6px 带内逐像素采样——
 # 圆角矩形 SDF 给深度与法线，circleMap 剖面给位移量（边缘最大 67.2/10=6.72px、
 # 向内衰减到 0），7 波段光谱偏移采样做色散，采样色做 vibrancy 饱和增强，
-# 边缘 1~3px 叠锐边高光（左上亮、右下鎏金焦散）。中间零底色、完全清透。
+# 边缘 1~3px 叠锐边高光（左上亮、右下青蓝焦散）。中间零底色、完全清透。
 LIQUID_RADIUS = 24
 LIQUID_REFRACTION_H = 33.6
 LIQUID_STRENGTH = 67.2
@@ -1626,12 +1596,12 @@ class LiquidRefractionOverlay(QWidget):
                         g += (255 - g) * hi
                         b += (255 - b) * hi
                         alpha = max(alpha, 255.0 * min(1.0, hi + rim * 0.25))
-                    # 右下鎏金焦散
+                    # 右下青蓝焦散
                     caus = 0.22 * rim * max(0.0, (nx + ny) * 0.7071)
                     if caus > 0.003:
-                        r += (255 - r) * caus
-                        g += (205 - g) * caus
-                        b += (110 - b) * caus
+                        r += (56 - r) * caus
+                        g += (189 - g) * caus
+                        b += (248 - b) * caus
                         alpha = max(alpha, 255.0 * caus)
                     if alpha < 1:
                         continue
@@ -1649,26 +1619,26 @@ def install_liquid_refraction(root, bg_painter):
 
 LiquidRefractionOverlay._TYPES = (QPushButton, QLineEdit, QComboBox, QSpinBox, QTableWidget, QTextEdit, QFrame)
 
-class NewYearWidget(QWidget):
-    """主界面根控件：新年背景静态缓存（按尺寸渲染一次），不再定时全屏重绘，界面不卡。"""
+class TechWidget(QWidget):
+    """主界面根控件：科技背景静态缓存（按尺寸渲染一次），不再定时全屏重绘，界面不卡。"""
     def __init__(self, parent=None):
         super().__init__(parent)
         self._bg_cache = None
         self._bg_size = None
-        install_liquid_refraction(self, lambda pa, rect: paint_newyear(pa, rect, 0.0))
+        install_liquid_refraction(self, lambda pa, rect: paint_tech_bg(pa, rect, 0.0))
     def paintEvent(self, _event):
         if self._bg_cache is None or self._bg_size != self.size():
             pm = QPixmap(self.size())
             pm.fill(Qt.transparent)
             pa = QPainter(pm)
             pa.setRenderHint(QPainter.Antialiasing)
-            paint_newyear(pa, self.rect(), 0.0)
+            paint_tech_bg(pa, self.rect(), 0.0)
             pa.end()
             self._bg_cache, self._bg_size = pm, self.size()
         QPainter(self).drawPixmap(0, 0, self._bg_cache)
 
 def apply_dark_titlebar(widget):
-    """Windows 标题栏改深酒红+奶油金字（DWM）；非 Windows/旧系统静默降级不报错。"""
+    """Windows 标题栏改深蓝+冰白字+青色边框（DWM）；非 Windows/旧系统静默降级不报错。"""
     if sys.platform != "win32":
         return
     try:
@@ -1680,10 +1650,10 @@ def apply_dark_titlebar(widget):
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(v), ctypes.sizeof(v))
         set_attr(20, 1)          # DWMWA_USE_IMMERSIVE_DARK_MODE（Win10 1809+/Win11）
         set_attr(19, 1)          # 旧版 Win10 的同一属性编号，设不上无妨
-        # COLORREF 是 0x00BBGGRR：深酒红 RGB(92,14,20)，奶油金 RGB(255,233,196)
-        set_attr(35, 0x00140E5C)  # DWMWA_CAPTION_COLOR 标题栏底色（Win11）
-        set_attr(36, 0x00C4E9FF)  # DWMWA_TEXT_COLOR 标题文字（Win11）
-        set_attr(34, 0x00140E5C)  # DWMWA_BORDER_COLOR 边框（Win11）
+        # COLORREF 是 0x00BBGGRR：深蓝 #0A1F44 RGB(10,31,68)，冰白 #EAF6FF RGB(234,246,255)，青 #22D3EE RGB(34,211,238)
+        set_attr(35, 0x00441F0A)  # DWMWA_CAPTION_COLOR 标题栏底色（Win11）
+        set_attr(36, 0x00FFF6EA)  # DWMWA_TEXT_COLOR 标题文字（Win11）
+        set_attr(34, 0x00EED322)  # DWMWA_BORDER_COLOR 青色边框（Win11）
     except Exception:
         pass
 
@@ -1701,7 +1671,7 @@ def glass_shadow(widget, blur=24, alpha=70):
     eff = QGraphicsDropShadowEffect(widget)
     eff.setBlurRadius(blur)
     eff.setOffset(0, 4)
-    eff.setColor(QColor(90, 10, 16, alpha))
+    eff.setColor(QColor(2, 20, 45, alpha))
     widget.setGraphicsEffect(eff)
 
 TIERS = [
@@ -2214,7 +2184,7 @@ class ExtendDialog(QDialog):
         return self.picker.tier()
 
 class TitleBar(QWidget):
-    """主窗口自绘标题栏：深酒红渐变+鎏金细线，头像+标题，右上最小化/最大化/关闭；拖动移动、双击最大化/还原。"""
+    """主窗口自绘标题栏：深蓝科技渐变+青色细线，头像+标题，右上最小化/最大化/关闭；拖动移动、双击最大化/还原。"""
     def __init__(self, win):
         super().__init__(win)
         self._win = win
@@ -2228,7 +2198,7 @@ class TitleBar(QWidget):
         icon.setFixedSize(24, 24)
         lay.addWidget(icon)
         title = QLabel(f"卡密后台 v{ADMIN_VERSION}")
-        title.setStyleSheet("color:#FFE9C4; font-size:14px; font-weight:bold; background:transparent;")
+        title.setStyleSheet("color:#EAF6FF; font-size:14px; font-weight:bold; background:transparent;")
         lay.addWidget(title)
         lay.addStretch(1)
         self.btn_min = self._btn("—", "minBtn", win.showMinimized)
@@ -2237,9 +2207,9 @@ class TitleBar(QWidget):
         for b in (self.btn_min, self.btn_max, self.btn_close):
             lay.addWidget(b)
         self.setStyleSheet("""
-            TitleBar QPushButton { background:transparent; border:none; color:#FFE9C4;
+            TitleBar QPushButton { background:transparent; border:none; color:#EAF6FF;
                 font-size:14px; min-width:46px; max-width:46px; min-height:40px; max-height:40px; padding:0; }
-            TitleBar QPushButton:hover { background:rgba(255,205,110,70); }
+            TitleBar QPushButton:hover { background:rgba(56,189,248,70); }
             TitleBar QPushButton#closeBtn:hover { background:#E81123; color:#FFFFFF; }
         """)
     def _btn(self, text, name, fn):
@@ -2259,11 +2229,11 @@ class TitleBar(QWidget):
     def paintEvent(self, _event):
         pa = QPainter(self)
         grad = QLinearGradient(0, 0, self.width(), 0)
-        grad.setColorAt(0, QColor(92, 14, 20))    # 深酒红
-        grad.setColorAt(0.55, QColor(140, 20, 28))  # 中国红
-        grad.setColorAt(1, QColor(92, 14, 20))
+        grad.setColorAt(0, QColor(5, 11, 30))      # #050B1E
+        grad.setColorAt(0.55, QColor(10, 31, 68))  # #0A1F44
+        grad.setColorAt(1, QColor(14, 58, 110))    # #0E3A6E
         pa.fillRect(self.rect(), QBrush(grad))
-        pa.setPen(QPen(QColor(255, 205, 110), 1))  # 鎏金细线
+        pa.setPen(QPen(QColor(34, 211, 238, 200), 1))  # 青色细线
         pa.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton and not self._win.isMaximized():
@@ -2299,7 +2269,7 @@ class Admin(QMainWindow):
         self._action_btns = []
         self._last_status = None
         self.resize(1180, 720)
-        w = NewYearWidget()
+        w = TechWidget()
         w.setObjectName("root")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(16, 14, 16, 14)
@@ -3023,7 +2993,7 @@ if __name__ == "__main__":
     try:
         app = QApplication(sys.argv)
         _tb_filter = _TitleBarFilter(app)
-        app.installEventFilter(_tb_filter)  # 主窗口/弹窗标题栏统一深酒红
+        app.installEventFilter(_tb_filter)  # 主窗口/弹窗标题栏统一深蓝+青线
         app.setStyleSheet(GLASS_QSS)
         app.setWindowIcon(app_icon())
         w = Admin()
