@@ -19,7 +19,7 @@ const _violet = Color(0xFF7C3AED); // 科技紫
 const _cyan = Color(0xFF22D3EE); // 科技青
 const _ice = Color(0xFFE6F4FF); // 冰白
 const _cardBg = Color(0x26E6F4FF);
-const _appVersion = '1.4.0'; // 本机版本，查 /app-version 比对
+const _appVersion = '1.4.1'; // 本机版本，查 /app-version 比对
 
 const tiers = <String, String>{
 'trial15': '青铜·15分钟试用（激活后15分钟到期）',
@@ -470,37 +470,13 @@ canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
 for (var y = 0.0; y <= size.height; y += 36) {
 canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
 }
-// 对角光线（斜向光带，青/紫交替）
-for (final beam in <(double, double, Color, double)>[
-(0.72, 46, _cyan, 0.10),
-(0.58, 18, _violet, 0.12),
-(1.08, 30, _cyan, 0.07),
-(0.22, 12, _ice, 0.06),
-]) {
-canvas.drawLine(
-Offset(-size.width * 0.25, size.height * beam.$1),
-Offset(size.width * 0.75, size.height * (beam.$1 - 0.85)),
-Paint()
-..color = beam.$3.withValues(alpha: beam.$4)
-..strokeWidth = beam.$2
-..strokeCap = StrokeCap.round);
-}
-// 粒子节点连线（固定种子，画面稳定不跳）
+// 无斜线纹样：只留渐变+正交网格+光晕+粒子点
+// 粒子点（固定种子，画面稳定不跳）
 final rnd = math.Random(42);
 final nodes = <Offset>[
 for (var i = 0; i < 46; i++)
 Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height),
 ];
-final link = Paint()
-..color = _cyan.withValues(alpha: 0.16)
-..strokeWidth = 1;
-for (var a = 0; a < nodes.length; a++) {
-for (var b = a + 1; b < nodes.length; b++) {
-if ((nodes[a] - nodes[b]).distance < 130) {
-canvas.drawLine(nodes[a], nodes[b], link);
-}
-}
-}
 for (var i = 0; i < nodes.length; i++) {
 final c = i % 5 == 0 ? _violet : (i % 3 == 0 ? _ice : _cyan);
 canvas.drawCircle(nodes[i], 5.5,

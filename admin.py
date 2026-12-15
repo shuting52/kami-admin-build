@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.2"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.3"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1284,7 +1284,7 @@ QDialog { background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
 """
 
 def paint_tech_bg(pa, rect, t=0.0):
-    """科技版背景：深蓝科技渐变 + 网格线 + 对角光线 + 粒子节点连线 + 青/紫光晕。"""
+    """科技版背景：深蓝科技渐变 + 正交网格线 + 粒子点 + 青/紫光晕（无斜线）。"""
     w, h = rect.width(), rect.height()
     # 深蓝科技渐变（对角）：#050B1E -> #0A1F44 -> #0E3A6E，给边缘折射足够色差
     grad = QLinearGradient(0, 0, w, h)
@@ -1334,29 +1334,8 @@ def paint_tech_bg(pa, rect, t=0.0):
             pa.drawEllipse(QPointF(xx, yy), 1.6, 1.6)
             xx += step * 2
         yy += step * 2
-    # 对角光线：宽幅斜射光束（低 alpha 平行四边形）+ 细亮芯线
-    for fx, bw, bc in ((-0.18, 96, QColor(34, 211, 238, 18)),
-                       (0.34, 48, QColor(139, 92, 246, 16)),
-                       (0.72, 128, QColor(56, 189, 248, 14))):
-        x0 = w * fx
-        beam = QPainterPath(QPointF(x0, h))
-        beam.lineTo(QPointF(x0 + h * 0.55, 0))
-        beam.lineTo(QPointF(x0 + h * 0.55 + bw, 0))
-        beam.lineTo(QPointF(x0 + bw, h))
-        beam.closeSubpath()
-        pa.setPen(Qt.NoPen)
-        pa.setBrush(QBrush(bc))
-        pa.drawPath(beam)
-    pa.setPen(QPen(QColor(103, 232, 249, 90), 1.4))
-    for fx in (-0.18, 0.34, 0.72):
-        x0 = w * fx
-        pa.drawLine(QPointF(x0, h), QPointF(x0 + h * 0.55, 0))
-    pa.setPen(QPen(QColor(125, 211, 252, 20), 1))
-    x = -float(h)
-    while x < w + h:
-        pa.drawLine(QPointF(x, h), QPointF(x + h * 0.55, 0))
-        x += 176
-    # 粒子节点连线：定种子布局（静态缓存，不闪），近邻连线 + 节点光晕
+    # 无斜线纹样：只留渐变+正交网格+光晕+粒子点
+    # 粒子点：定种子布局（静态缓存，不闪），近邻连线 + 节点光晕
     rng = random.Random(20261215)
     nodes = []
     palette = (QColor(103, 232, 249), QColor(234, 246, 255),
@@ -1364,15 +1343,6 @@ def paint_tech_bg(pa, rect, t=0.0):
     for i in range(72):
         nodes.append((rng.uniform(0, w), rng.uniform(0, h),
                       rng.uniform(0.9, 2.8), palette[i % len(palette)]))
-    max_d = min(170.0, max(w, h) * 0.17)
-    for i in range(len(nodes)):
-        x1, y1 = nodes[i][0], nodes[i][1]
-        for j in range(i + 1, len(nodes)):
-            x2, y2 = nodes[j][0], nodes[j][1]
-            d = math.hypot(x2 - x1, y2 - y1)
-            if d < max_d:
-                pa.setPen(QPen(QColor(96, 200, 255, int(72 * (1 - d / max_d))), 1))
-                pa.drawLine(QPointF(x1, y1), QPointF(x2, y2))
     pa.setPen(Qt.NoPen)
     for nx, ny, nr, nc in nodes:
         tw = 0.55 + 0.45 * math.sin(t * 2.2 + nx * 0.05 + ny * 0.03)

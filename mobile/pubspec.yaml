@@ -1,7 +1,7 @@
 name: kami_admin_mobile
 description: 卡密后台手机版（科技版皮肤 + 小肥鱼启动特效）
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.4.1+6
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
