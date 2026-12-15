@@ -6,16 +6,17 @@ from PySide6.QtGui import (QIcon, QPixmap, QColor, QPainter, QPen, QBrush,
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QSpinBox, QLineEdit, QPushButton, QDialog, QComboBox,
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
-    QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
+    QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
+    QAbstractSpinBox, QMenu, QHeaderView)
 
-# 卡密后台 v3.5（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v3.6（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.5"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.6"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1256,8 +1257,13 @@ QCheckBox::indicator:checked { background: #c0272d; border-color: #ffd98a; }
 QTableWidget { background: rgba(255,246,226,0.9); alternate-background-color: rgba(255,236,205,0.78);
     border: 1px solid rgba(255,205,110,0.95); border-radius: 14px; color: #5a0f14;
     font-size: 14px; gridline-color: rgba(192,39,45,0.25); }
-QTableWidget::item { padding: 8px 8px; }
-QTableWidget::item:selected { background: rgba(232,179,75,0.55); color: #5a0f14; }
+QSpinBox::up-button, QSpinBox::down-button { width: 0; height: 0; border: none; }
+QTableWidget::item { padding: 6px 6px; }
+QMenu { background: rgba(94,10,18,0.98); border: 1px solid rgba(255,205,110,0.95); border-radius: 10px; color: #ffe9c4; font-size: 14px; padding: 6px; }
+QMenu::item { padding: 8px 28px 8px 16px; border-radius: 6px; }
+QMenu::item:selected { background: #c0272d; color: #ffe9c4; }
+QMenu::separator { height: 1px; background: rgba(255,205,110,0.5); margin: 5px 8px; }
+QTableWidget::item:selected { background: #e8b34b; color: #5a0f14; font-weight: bold; }
 QHeaderView::section { background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
     stop:0 #c0272d, stop:1 #8f1220); color: #ffe9c4; font-weight: bold;
     border: none; border-bottom: 1px solid rgba(255,205,110,0.8); padding: 10px 8px; font-size: 14px; }
@@ -1920,7 +1926,7 @@ class Admin(QMainWindow):
         self.setWindowTitle(f"卡密后台 v{ADMIN_VERSION}")
         self.setWindowIcon(app_icon())  # 任务栏图标
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)  # 无边框，自绘标题栏（Win10 DWM 改不了色）
-        self.setMinimumSize(720, 520)
+        self.setMinimumSize(980, 560)
         self._resize_edge = None
         self._resize_geo = None
         self._resize_pos = None
@@ -1931,7 +1937,7 @@ class Admin(QMainWindow):
         self._workers = []
         self._action_btns = []
         self._last_status = None
-        self.resize(900, 680)
+        self.resize(1180, 720)
         w = NewYearWidget()
         w.setObjectName("root")
         lay = QVBoxLayout(w)
@@ -1968,7 +1974,8 @@ class Admin(QMainWindow):
         self.count.setValue(1)
         self.count.setSingleStep(1)
         self.count.setKeyboardTracking(False)
-        self.count.setToolTip("可直接输入数量（1-1000），也可点上下箭头")
+        self.count.setButtonSymbols(QAbstractSpinBox.NoButtons)  # 不要上下箭头，只打字
+        self.count.setToolTip("直接输入数量（1-1000）")
         self.count.setMinimumWidth(110)
         if self.count.lineEdit():
             self.count.lineEdit().setPlaceholderText("输入数量")
@@ -1996,7 +2003,7 @@ class Admin(QMainWindow):
             r.addWidget(b)
         lay.addLayout(r)
         r = QHBoxLayout()
-        r.addWidget(QLabel("已生成的卡（双击复制；可多选，Ctrl/Shift 连选）："))
+        r.addWidget(QLabel("已生成的卡（双击复制；右键菜单操作；可多选，Ctrl/Shift 连选）："))
         self.sel_all = QCheckBox("全选")
         self.sel_all.stateChanged.connect(self._toggle_select_all)
         r.addWidget(self.sel_all)
@@ -2010,10 +2017,19 @@ class Admin(QMainWindow):
         self.table.setAlternatingRowColors(True)
         self.table.itemSelectionChanged.connect(self._sync_sel_info)
         self.table.setHorizontalHeaderLabels(["卡密", "档位", "剩余时间", "状态", "创建时间", "激活时间", "到期时间", "备注"])
-        for _i, _w in enumerate([220, 90, 110, 80, 150, 150, 150]):
+        self._col_min = [265, 125, 150, 85, 160, 160, 160]
+        for _i, _w in enumerate(self._col_min):
             self.table.setColumnWidth(_i, _w)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.verticalHeader().setDefaultSectionSize(40)
+        _hdr = self.table.horizontalHeader()
+        _hdr.setStretchLastSection(True)  # 备注弹性占满剩余
+        _hdr.setMinimumSectionSize(70)
+        _hdr.setFixedHeight(44)
+        self.table.verticalHeader().setDefaultSectionSize(42)
+        self.table.setWordWrap(False)
+        self.table.setTextElideMode(Qt.ElideNone)  # 不截断成省略号，窄了横向滚动
+        self.table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.itemDoubleClicked.connect(lambda it: self.copy_key())
         lay.addWidget(self.table)
         r = QHBoxLayout()
@@ -2301,6 +2317,41 @@ class Admin(QMainWindow):
         finally:
             self._syncing_sel = False
 
+    def _table_menu(self, pos):
+        idx = self.table.indexAt(pos)
+        if idx.isValid() and idx.row() not in {i.row() for i in self.table.selectedIndexes()}:
+            self.table.selectRow(idx.row())  # 右键未选中行先选中它
+        keys = self.selected_keys()
+        menu = QMenu(self)
+        a_copy = menu.addAction("复制卡密" if len(keys) <= 1 else f"复制选中卡密（{len(keys)} 张）")
+        a_copy_all = menu.addAction("复制选中全部")
+        menu.addSeparator()
+        sub = menu.addMenu("续期（选段位）")
+        tier_acts = {}
+        for k, label, _d in TIERS:
+            tier_acts[sub.addAction(label)] = k
+        a_dis = menu.addAction("禁用/启用")
+        a_unbind = menu.addAction("强制解绑")
+        menu.addSeparator()
+        a_del = menu.addAction("删除")
+        for a in (a_copy, a_copy_all, a_dis, a_unbind, a_del):
+            a.setEnabled(bool(keys))
+        sub.setEnabled(bool(keys))
+        act = menu.exec(self.table.viewport().mapToGlobal(pos))
+        if act is None:
+            return
+        if act in (a_copy, a_copy_all):
+            self.copy_key()
+        elif act in tier_acts:
+            tier = tier_acts[act]
+            self._act_many("/admin/extend", {"tier": tier}, f"续期【{TIER_LABEL[tier]}】")
+        elif act is a_dis:
+            self.toggle_disable()
+        elif act is a_unbind:
+            self.reset_machine()
+        elif act is a_del:
+            self.delete_key()
+
     def copy_key(self):
         keys = self.selected_keys()
         if not keys and self.table.rowCount() > 0:
@@ -2404,7 +2455,10 @@ class Admin(QMainWindow):
                         "永久" if st.get("permanent") else (st.get("expires") or "-"),
                         h.get("note", "")]
                 for j, v in enumerate(vals):
-                    self.table.setItem(i, j, QTableWidgetItem(str(v)))
+                    _it = QTableWidgetItem(str(v))
+                    _it.setTextAlignment(Qt.AlignVCenter | (Qt.AlignLeft if j in (0, 7) else Qt.AlignCenter))
+                    _it.setToolTip(str(v))
+                    self.table.setItem(i, j, _it)
             if keep_sel:
                 self.table.blockSignals(True)
                 for i, h in enumerate(hist):
@@ -2413,6 +2467,10 @@ class Admin(QMainWindow):
                 self.table.blockSignals(False)
         finally:
             self.table.setUpdatesEnabled(True)
+        self.table.resizeColumnsToContents()  # 按内容撑宽不截断
+        for _i, _w in enumerate(self._col_min):
+            if self.table.columnWidth(_i) < _w:
+                self.table.setColumnWidth(_i, _w)
         self._sync_sel_info()
 
     def refresh_main(self):
