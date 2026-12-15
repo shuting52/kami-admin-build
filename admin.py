@@ -1,6 +1,6 @@
 import sys, json, os, re, subprocess, urllib.request, urllib.error, urllib.parse, time, hashlib, base64, math, random, socket, threading, hmac
 from pathlib import Path
-from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPoint, QPointF, QRectF, QObject, QEvent
+from PySide6.QtCore import QTimer, Qt, QByteArray, QThread, Signal, QPoint, QPointF, QRect, QRectF, QObject, QEvent, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import (QIcon, QPixmap, QImage, QColor, QPainter, QPen, QBrush,
     QLinearGradient, QRadialGradient, QFont, QPainterPath)
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -9,14 +9,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog,
     QAbstractSpinBox, QMenu, QHeaderView, QFrame, QTextEdit, QSizePolicy)
 
-# 卡密后台 v4.5（按钮按 liquidglass button 规格胶囊自适应宽度居中，不整行拉长；主按钮缩短）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；科技深蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 卡密后台 v4.6（下拉菜单按 liquidglass menu 规格：圆角24玻璃卡/条目44/选中tinted蓝/弹出250ms生长；按钮胶囊自适应）（液态玻璃组件重写：GlassButton clear/tinted 胶囊、高度32/40/48/64、一行统一高度、间距8、玻璃在控件/面板素面；「生成卡密」为全屏唯一 GlassActionButton，tinted 蓝白字，水滴融合 pending/success/error；科技深蓝主题与混剪/手机同一套；保留折射 overlay。功能不变：删底部六按钮操作走右键菜单；onedir 文件夹版更新走 zip 覆盖；无启动页；网络全异步+多路切换；机器码绑定记密码；无边框自绘标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
 # 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "4.5"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "4.6"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1252,15 +1252,23 @@ QComboBox { background: rgba(10,31,68,0.60);
     padding: 0px 16px; color: #F2F7FF; font-size: 15px; font-weight: bold; }
 QComboBox:hover { border-color: #22D3EE; background: rgba(14,58,110,0.66); }
 QComboBox:focus { border: 1px solid #22D3EE; }
+/* 下拉菜单 Menu（liquidglass /docs/menu）：触发器胶囊48，菜单是按钮玻璃长成的
+   圆角24玻璃卡，sideOffset 8，内边距8；条目高44圆角14，hover clear玻璃，
+   选中 tinted 蓝渐变白字，分割线 hairline，勾选/子菜单箭头，destructive 红字 */
+QComboBox:on { background: rgba(14,58,110,0.80); border: 1px solid #22D3EE; color: #ffffff; }
 QComboBox::drop-down { border: none; width: 40px; }
 QComboBox::down-arrow { width: 0; height: 0; border-left: 6px solid transparent;
     border-right: 6px solid transparent; border-top: 8px solid #22D3EE; }
-QComboBox QAbstractItemView { background: rgba(10,31,68,0.97);
-    border: 1px solid rgba(34,211,238,0.75); border-radius: 16px; color: #F2F7FF;
-    font-size: 15px; outline: none; padding: 4px; }
-QComboBox QAbstractItemView::item { min-height: 40px; padding: 4px 12px; border-radius: 12px; }
+QComboBox::down-arrow:on { border-top: none; border-bottom: 8px solid #22D3EE; }
+QComboBox QAbstractItemView { background: rgba(10,31,68,0.95);
+    border: 1px solid rgba(34,211,238,0.67); border-radius: 24px; color: #F2F7FF;
+    outline: none; padding: 8px; }
+QComboBox QAbstractItemView::item { min-height: 44px; padding: 4px 16px;
+    margin: 2px 0; border-radius: 14px; color: #F2F7FF; }
+QComboBox QAbstractItemView::item:hover { background: rgba(34,211,238,0.19); color: #ffffff; }
 QComboBox QAbstractItemView::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-    stop:0 #2563EB, stop:1 #0EA5E9); color: #FFFFFF; }
+    stop:0 #2563EB, stop:1 #0EA5E9); color: #ffffff; font-weight: bold; }
+QComboBox QAbstractItemView::item:disabled { color: rgba(169,214,245,0.51); }
 /* 普通 QPushButton 兜底（消息框等系统按钮）：md40 胶囊 clear tint0.6；
    自绘 GlassButton/GlassActionButton 不走 QSS 绘制，参数与此一致 */
 QPushButton { background: rgba(10,31,68,0.60); border: 1px solid rgba(34,211,238,0.55);
@@ -1292,11 +1300,19 @@ QTextEdit { background: rgba(5,11,30,0.62); border: 1px solid rgba(34,211,238,0.
 QFrame#plainPanel, QFrame#glassCard { background: rgba(10,31,68,0.45);
     border: 1px solid rgba(34,211,238,0.28); border-radius: 24px; }
 QSpinBox::up-button, QSpinBox::down-button { width: 0; height: 0; border: none; }
-QMenu { background: rgba(10,31,68,0.95); border: 1px solid rgba(34,211,238,0.65); border-radius: 16px; color: #F2F7FF; font-size: 14px; padding: 6px; }
-QMenu::item { padding: 8px 28px 8px 16px; border-radius: 12px; }
+QMenu { background: rgba(10,31,68,0.95); color: #F2F7FF;
+    border: 1px solid rgba(34,211,238,0.67); border-radius: 24px; padding: 8px; }
+QMenu::item { min-height: 36px; padding: 6px 36px 6px 16px; margin: 2px 0;
+    border-radius: 14px; color: #F2F7FF; }
 QMenu::item:selected { background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-    stop:0 #2563EB, stop:1 #0EA5E9); color: #FFFFFF; }
-QMenu::separator { height: 1px; background: rgba(34,211,238,0.40); margin: 5px 8px; }
+    stop:0 #2563EB, stop:1 #0EA5E9); color: #ffffff; }
+QMenu::item:disabled { color: rgba(169,214,245,0.51); }
+QMenu::item[destructive="true"] { color: #FCA5A5; }
+QMenu::separator { height: 1px; background: rgba(34,211,238,0.27); margin: 6px 12px; }
+QMenu::indicator { width: 18px; height: 18px; left: 10px; }
+QMenu::indicator:checked { background: #2563EB; border: 1px solid #22D3EE; border-radius: 6px; }
+QMenu::right-arrow { width: 0; height: 0; border-top: 6px solid transparent;
+    border-bottom: 6px solid transparent; border-left: 8px solid #22D3EE; right: 14px; }
 QProgressBar { background: rgba(10,31,68,0.60); border: 1px solid rgba(34,211,238,0.55);
     border-radius: 10px; color: #F2F7FF; text-align: center; min-height: 20px; }
 QProgressBar::chunk { border-radius: 10px;
@@ -2399,6 +2415,53 @@ class _UpdateDownloader(QThread):
         except Exception as e:
             self.done.emit((False, str(e)))
 
+# ---- 下拉菜单 Menu 动效（liquidglass /docs/menu，quick tempo：开250ms/关200ms）----
+# 按钮玻璃长成菜单：弹出层从触发器高度/位置胀开到菜单尺寸并淡入，条目随之落位；
+# Qt 无真折射形变，用几何+透明度弹簧近似（OutBack 过冲约 1/7 再回落）。
+MENU_OPEN_MS = 250
+MENU_CLOSE_MS = 200
+MENU_SIDE_OFFSET = 8
+
+def _glass_grow(widget, anchor_rect=None):
+    """弹出层生长动画：从锚点（触发器）高度胀到自身尺寸，250ms OutBack。"""
+    try:
+        end = widget.geometry()
+        start_h = anchor_rect.height() if anchor_rect else 48
+        start = QRect(end.x(), end.y(), end.width(), max(24, min(start_h, end.height())))
+        widget.setWindowOpacity(0.0)
+        for prop, s, e in (("geometry", start, end), ("windowOpacity", 0.0, 1.0)):
+            anim = QPropertyAnimation(widget, prop.encode(), widget)
+            anim.setDuration(MENU_OPEN_MS); anim.setStartValue(s); anim.setEndValue(e)
+            anim.setEasingCurve(QEasingCurve.OutBack if prop == "geometry" else QEasingCurve.OutCubic)
+            anim.start(QPropertyAnimation.DeleteWhenStopped)
+    except Exception:
+        try: widget.setWindowOpacity(1.0)
+        except Exception: pass
+
+class GlassComboBox(QComboBox):
+    """下拉选择：胶囊触发器 + 圆角24玻璃菜单卡，弹出时玻璃长成菜单。"""
+    def showPopup(self):
+        super().showPopup()
+        view = self.view()
+        popup = view.window() if view else None
+        if popup is not None:
+            # sideOffset 8：菜单与触发器留 8px 间隙（下方放得下时）
+            try:
+                geo = popup.geometry()
+                anchor = QRect(self.mapToGlobal(QPoint(0, 0)), self.size())
+                if geo.y() >= anchor.bottom() - 2:
+                    popup.move(geo.x(), anchor.bottom() + MENU_SIDE_OFFSET)
+                _glass_grow(popup, anchor)
+            except Exception:
+                pass
+
+
+class GlassMenu(QMenu):
+    """右键菜单：同款玻璃卡，弹出生长、子菜单同规格（QSS 统一）。"""
+    def showEvent(self, event):
+        super().showEvent(event)
+        _glass_grow(self)
+
 class TierPicker(QWidget):
     """档位下拉选择：选项带说明，默认 1个月，每张卡只对应一个档位。"""
     def __init__(self, parent=None):
@@ -2406,7 +2469,7 @@ class TierPicker(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(SPACING)
-        self.combo = QComboBox(self)
+        self.combo = GlassComboBox(self)
         self.combo.setFixedHeight(INPUT_HEIGHT)  # 下拉是 48 行
         self.combo.setCursor(Qt.PointingHandCursor)
         for key, label, desc in TIERS:
@@ -3044,7 +3107,7 @@ class Admin(QMainWindow):
         if idx.isValid() and idx.row() not in {i.row() for i in self.table.selectedIndexes()}:
             self.table.selectRow(idx.row())  # 右键未选中行先选中它
         keys = self.selected_keys()
-        menu = QMenu(self)
+        menu = GlassMenu(self)
         a_copy = menu.addAction("复制卡密" if len(keys) <= 1 else f"复制选中卡密（{len(keys)} 张）")
         a_copy_all = menu.addAction("复制选中全部")
         menu.addSeparator()
@@ -3060,7 +3123,7 @@ class Admin(QMainWindow):
         a_dis = menu.addAction("禁用/启用")
         a_unbind = menu.addAction("强制解绑")
         menu.addSeparator()
-        a_del = menu.addAction("删除")
+        a_del = menu.addAction("删除"); a_del.setProperty("destructive", True)
         for a in (a_copy, a_copy_all, a_ban, a_dis, a_unbind, a_del):
             a.setEnabled(bool(keys))
         sub.setEnabled(bool(keys))
