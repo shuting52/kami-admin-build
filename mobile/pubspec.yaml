@@ -1,7 +1,7 @@
 name: kami_admin_mobile
 description: 卡密后台手机版（2027 新年皮肤 + 小肥鱼启动特效）
 publish_to: 'none'
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

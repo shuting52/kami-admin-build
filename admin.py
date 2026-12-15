@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
     QTableWidget, QTableWidgetItem, QMessageBox, QCheckBox,
     QAbstractItemView, QGraphicsDropShadowEffect, QProgressDialog)
 
-# 卡密后台 v3.4（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
-# 档位：1小时 / 1天 / 1个月(30天) / 1季度(90天) / 1年(365天) / 永久。
+# 卡密后台 v3.5（2027 新年皮肤；无启动页；网络全异步+多路自动切换；机器码绑定记密码；主窗口无边框自绘深酒红标题栏）：时长档位下拉选择，每张卡只对应一个档位，不混淆。
+# 段位档位：青铜·15分钟试用 / 白银·1小时体验 / 黄金·1天 / 铂金·1个月(30天) / 钻石·1季度(90天) / 星耀·1年(365天) / 王者·永久。
 # 后台密码验证成功后按机器码加密存本机（Windows DPAPI），换设备需重输，可点「清除记忆」。打包 exe 后历史记录存在 exe 同目录。
 
 BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 HIST = BASE_DIR / "generated_keys.json"
 DEFAULT_SERVER = "https://license.chengshuting.eu.cc"
-ADMIN_VERSION = "3.4"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
+ADMIN_VERSION = "3.5"  # 当前后台版本，发新版时改这里，并同步服务端 ADMIN_LATEST
 
 
 # 与混剪软件同款 LOGO（assets/app_icon.png 缩 256 后嵌入，exe 单文件也能显示）
@@ -1431,15 +1431,17 @@ def glass_shadow(widget, blur=24, alpha=70):
     widget.setGraphicsEffect(eff)
 
 TIERS = [
-    ("hour", "1小时", "激活后1小时到期"),
-    ("day", "1天", "激活后24小时到期"),
-    ("month", "1个月", "激活后30天到期"),
-    ("quarter", "1季度", "激活后90天到期"),
-    ("year", "1年", "激活后365天到期"),
-    ("forever", "永久", "永不过期"),
+    ("trial15", "青铜·15分钟试用", "激活后15分钟到期"),
+    ("experience1h", "白银·1小时体验", "激活后1小时到期"),
+    ("day", "黄金·1天", "激活后24小时到期"),
+    ("month", "铂金·1个月", "激活后30天到期"),
+    ("quarter", "钻石·1季度", "激活后90天到期"),
+    ("year", "星耀·1年", "激活后365天到期"),
+    ("forever", "王者·永久", "永不过期"),
 ]
 TIER_LABEL = {k: v for k, v, _ in TIERS}
 TIER_LABEL["custom"] = "自定义"
+TIER_LABEL["hour"] = "白银·1小时体验"  # 旧档位兼容
 
 def load_hist():
     try:

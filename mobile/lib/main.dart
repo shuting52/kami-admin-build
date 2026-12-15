@@ -18,19 +18,21 @@ const _red = Color(0xFFC81E1E); // 中国红
 const _gold = Color(0xFFD4AF37); // 鎏金
 const _cream = Color(0xFFFFE9C4); // 奶油金
 const _cardBg = Color(0x26FFE9C4);
-const _appVersion = '1.1.0'; // 本机版本，查 /app-version 比对
+const _appVersion = '1.2.0'; // 本机版本，查 /app-version 比对
 
 const tiers = <String, String>{
-'hour': '1小时（激活后1小时到期）',
-'day': '1天（激活后24小时到期）',
-'month': '1个月（激活后30天到期）',
-'quarter': '1季度（激活后90天到期）',
-'year': '1年（激活后365天到期）',
-'forever': '永久（永不过期）',
+'trial15': '青铜·15分钟试用（激活后15分钟到期）',
+'experience1h': '白银·1小时体验（激活后1小时到期）',
+'day': '黄金·1天（激活后24小时到期）',
+'month': '铂金·1个月（激活后30天到期）',
+'quarter': '钻石·1季度（激活后90天到期）',
+'year': '星耀·1年（激活后365天到期）',
+'forever': '王者·永久（永不过期）',
 };
 const tierShort = <String, String>{
-'hour': '1小时', 'day': '1天', 'month': '1个月',
-'quarter': '1季度', 'year': '1年', 'forever': '永久',
+'trial15': '青铜·15分钟试用', 'experience1h': '白银·1小时体验',
+'hour': '白银·1小时体验', 'day': '黄金·1天', 'month': '铂金·1个月',
+'quarter': '钻石·1季度', 'year': '星耀·1年', 'forever': '王者·永久',
 };
 
 void main() {
