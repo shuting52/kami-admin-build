@@ -6,10 +6,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
-// 卡密后台手机版 v1.4.4：功能对齐桌面后台
+// 卡密后台手机版 v1.5.0：功能对齐桌面后台（全面优化：启动/记住密码/搜索筛选/列表性能/网络健壮）
 // 新年红金主题（与桌面同一套）：深红渐变 #4A0D16→#701423→#931E2E
 // 金色光晕+金粉粒子+淡淡祥云纹（去斜纹）；金 #C9A227/亮金 #E8C766/
 // 奶油玻璃 #FFF6E0/深棕字 #3D1608/次字 #8C4A1F/红底奶油字 #FFEFC4；
@@ -32,7 +33,7 @@ const _cyan = Color(0xFFC9A227); // 金色强调/描边
 const _cardBg = Color(0xE6FFF6E0); // 奶油玻璃卡底
 const _creamOnRed = Color(0xFFFFEFC4); // 红底奶油字
 const _goldBright = Color(0xFFE8C766); // 亮金
-const _appVersion = '1.4.4'; // 本机版本，查 /app-version 比对
+const _appVersion = '1.5.0'; // 本机版本，查 /app-version 比对
 const _gap = 8.0; // 统一间距
 const _cardRadius = 24.0; // 卡片圆角
 const _inputRadius = 20.0; // 输入框圆角
@@ -202,204 +203,10 @@ return MaterialApp(
 title: '卡密后台',
 debugShowCheckedModeBanner: false,
 theme: _appTheme(),
-home: const SplashPage(),
+home: const AdminPage(),
 );
 }
 }
-
-// ---------- 小肥鱼启动特效 ----------
-class SplashPage extends StatefulWidget {
-const SplashPage({super.key});
-@override
-State<SplashPage> createState() => _SplashPageState();
-}
-
-class _SplashPageState extends State<SplashPage>
-with SingleTickerProviderStateMixin {
-late final AnimationController _c =
-AnimationController(vsync: this, duration: const Duration(seconds: 4))
-..addStatusListener((s) {
-if (s == AnimationStatus.completed) _go();
-})
-..forward();
-bool _done = false;
-void _go() {
-if (_done || !mounted) return;
-_done = true;
-Navigator.of(context).pushReplacement(
-MaterialPageRoute(builder: (_) => const AdminPage()));
-}
-
-@override
-void dispose() {
-_c.dispose();
-super.dispose();
-}
-
-@override
-Widget build(BuildContext context) {
-return GestureDetector(
-onTap: _go,
-child: Scaffold(
-body: Stack(children: [
-const Positioned.fill(child: TechBg()),
-AnimatedBuilder(
-animation: _c,
-builder: (_, __) => CustomPaint(
-size: Size.infinite,
-painter: FatFishPainter(_c.value),
-),
-),
-const Align(
-alignment: Alignment(0, 0.62),
-child: Text('卡密后台',
-style: TextStyle(
-color: _creamOnRed, fontSize: 26, fontWeight: FontWeight.bold,
-letterSpacing: 4)),
-),
-const Align(
-alignment: Alignment(0, 0.78),
-child: Text('点任意处跳过',
-style: TextStyle(color: Color(0xCCFFEFC4), fontSize: 13)),
-),
-]),
-),
-);
-}
-}
-
-/// 圆滚滚金橙小肥鱼：从左游到中央，摆尾、扇鳍、吐泡泡、水波纹
-class FatFishPainter extends CustomPainter {
-FatFishPainter(this.t);
-final double t; // 0..1
-
-@override
-void paint(Canvas canvas, Size size) {
-try { _paint(canvas, size); } catch (_) {}
-}
-void _paint(Canvas canvas, Size size) {
-final swim = Curves.easeOutCubic.transform(math.min(t / 0.82, 1.0));
-final cx = -70 + (size.width / 2 + 70) * swim;
-final cy = size.height * 0.42 + math.sin(t * math.pi * 6) * 14;
-final tailSwing = math.sin(t * math.pi * 2 * 6) * 0.45; // 约 6Hz 摆尾
-final finFlap = math.sin(t * math.pi * 2 * 6 + 1) * 0.5;
-
-// 水波纹
-final ripple = Paint()
-..style = PaintingStyle.stroke
-..strokeWidth = 2.5;
-for (var i = 0; i < 4; i++) {
-final p = (t * 2 + i / 4) % 1.0;
-ripple.color = _goldBright.withValues(alpha: (1 - p) * 0.55);
-canvas.drawOval(
-Rect.fromCenter(
-center: Offset(cx, cy + 62),
-width: 60 + p * 190,
-height: 14 + p * 34),
-ripple);
-}
-
-// 泡泡（从嘴边升起）
-final bubble = Paint()..style = PaintingStyle.stroke..strokeWidth = 1.6;
-for (var i = 0; i < 22; i++) {
-final p = (t * 1.6 + i / 22) % 1.0;
-final bx = cx + 58 + math.sin(i * 2.7 + t * 9) * 16 + p * 26;
-final by = cy - 6 - p * 210;
-bubble.color = _creamOnRed.withValues(alpha: (1 - p) * 0.8);
-canvas.drawCircle(Offset(bx, by), 3 + (i % 4) * 2.2, bubble);
-}
-
-canvas.save();
-canvas.translate(cx, cy);
-
-// 尾巴
-canvas.save();
-canvas.translate(-52, 0);
-canvas.rotate(tailSwing);
-final tail = Path()
-..moveTo(0, 0)
-..quadraticBezierTo(-34, -30, -44, -38)
-..quadraticBezierTo(-30, 0, -44, 38)
-..quadraticBezierTo(-34, 30, 0, 0);
-canvas.drawPath(
-tail, Paint()..color = const Color(0xFFF2994A));
-canvas.restore();
-
-// 背鳍
-canvas.save();
-canvas.translate(-6, -46);
-canvas.rotate(finFlap * 0.35);
-final dorsal = Path()
-..moveTo(-26, 6)
-..quadraticBezierTo(0, -26, 30, 4)
-..quadraticBezierTo(0, -4, -26, 6);
-canvas.drawPath(dorsal, Paint()..color = const Color(0xFFF2994A));
-canvas.restore();
-
-// 圆身体
-final bodyRect = Rect.fromCenter(
-center: Offset.zero, width: 132, height: 104);
-canvas.drawOval(
-bodyRect,
-Paint()
-..shader = const LinearGradient(
-begin: Alignment.topCenter,
-end: Alignment.bottomCenter,
-colors: [Color(0xFFFFC24B), Color(0xFFF2994A), Color(0xFFE86A17)],
-).createShader(bodyRect));
-// 肚皮
-canvas.drawOval(
-Rect.fromCenter(
-center: const Offset(10, 22), width: 88, height: 56),
-Paint()..color = const Color(0xFFFFE3B3));
-// 鳞片弧线
-final scale = Paint()
-..style = PaintingStyle.stroke
-..strokeWidth = 1.6
-..color = const Color(0x55B84A00);
-for (var r = 0; r < 3; r++) {
-for (var c = 0; c < 4; c++) {
-canvas.drawArc(
-Rect.fromCenter(
-center: Offset(-38 + c * 22.0 + (r.isOdd? 11: 0),
--26 + r * 22.0),
-width: 24,
-height: 24),
-0.15 * math.pi,
-0.7 * math.pi,
-false,
-scale);
-}
-}
-// 胸鳍
-canvas.save();
-canvas.translate(2, 20);
-canvas.rotate(0.5 + finFlap * 0.45);
-canvas.drawOval(
-Rect.fromCenter(center: const Offset(14, 0), width: 40, height: 20),
-Paint()..color = const Color(0xFFF2994A));
-canvas.restore();
-
-// 腮红
-canvas.drawOval(
-Rect.fromCenter(center: const Offset(38, 12), width: 22, height: 13),
-Paint()..color = const Color(0x88FF7B7B));
-// 眼睛（高光）
-canvas.drawCircle(
-const Offset(40, -14), 8.5, Paint()..color = const Color(0xFF331A00));
-canvas.drawCircle(
-const Offset(43, -17), 3, Paint()..color = Colors.white);
-// 嘟嘴
-canvas.drawOval(
-Rect.fromCenter(center: const Offset(64, 4), width: 13, height: 10),
-Paint()..color = const Color(0xFFD94F30));
-canvas.restore();
-}
-
-@override
-bool shouldRepaint(FatFishPainter old) => old.t!= t;
-}
-
 
 // ---------- 液态折射玻璃统一 v2（卡密新年红金款，boli 参数） ----------
 // 参数：圆角24 / 折射高33.6 / 折射强67.2 / 色散 / 高光0.8 / 模糊0 /
@@ -1047,6 +854,13 @@ TextEditingController(text: 'https://license.chengshuting.eu.cc');
 final _password = TextEditingController();
 final _count = TextEditingController(text: '1');
 final _note = TextEditingController();
+final _search = TextEditingController();
+final _http = http.Client();
+// 记住密码走 Android Keystore 加密存储（flutter_secure_storage），不落明文
+static const _secure = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true));
+bool _remember = false;
+String _filter = 'all'; // all/inactive/active/disabled/banned
 bool _showPw = false;
 bool _busy = false;
 String _tier = 'month';
@@ -1061,7 +875,62 @@ File('${Directory.systemTemp.path}/kami_admin_hist.json');
 void initState() {
 super.initState();
 _loadHist();
+_restorePassword();
 WidgetsBinding.instance.addPostFrameCallback((_) => _checkUpdate(false));
+}
+
+@override
+void dispose() {
+_server.dispose();
+_password.dispose();
+_count.dispose();
+_note.dispose();
+_search.dispose();
+_http.close();
+super.dispose();
+}
+
+// 打开时恢复「记住密码」：开关开着且存过密码就自动填入并自动刷新
+Future<void> _restorePassword() async {
+try {
+final on = await _secure.read(key: 'kami_remember');
+if (on != '1') return;
+final pw = await _secure.read(key: 'kami_pw');
+if (!mounted) return;
+setState(() {
+_remember = true;
+if (pw != null && pw.isNotEmpty) _password.text = pw;
+});
+if (_password.text.isNotEmpty) _refresh();
+} catch (_) {}
+}
+
+Future<void> _setRemember(bool v) async {
+setState(() => _remember = v);
+try {
+if (v) {
+await _secure.write(key: 'kami_remember', value: '1');
+if (_password.text.isNotEmpty) {
+await _secure.write(key: 'kami_pw', value: _password.text);
+}
+_say('已开启记住密码（加密保存在本机），下次打开自动填入。');
+} else {
+await _secure.delete(key: 'kami_remember');
+await _secure.delete(key: 'kami_pw');
+_say('已关闭记住密码，本机保存的密码已清除。');
+}
+} catch (_) {
+if (mounted) _say('记住密码设置失败，请重试。');
+}
+}
+
+// 密码验证成功后，若开关开着就把当前密码加密存下
+Future<void> _persistPassword() async {
+if (!_remember || _password.text.isEmpty) return;
+try {
+await _secure.write(key: 'kami_remember', value: '1');
+await _secure.write(key: 'kami_pw', value: _password.text);
+} catch (_) {}
 }
 
 Future<void> _loadHist() async {
@@ -1085,11 +954,15 @@ await _histFile.writeAsString(jsonEncode(_rows
 } catch (_) {}
 }
 
+// 只有幂等请求（刷新列表）才自动重试一次；生成/续期/删除等绝不自动重试，
+// 防重复出卡、重复扣时间。禁用/封卡是开关式操作，同样不重试。
 Future<Map<String, dynamic>> _call(String path,
 [Map<String, dynamic> extra = const {}]) async {
 final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
+final canRetry = path == '/admin/list';
+for (var attempt = 0; attempt < 2; attempt++) {
 try {
-final resp = await http
+final resp = await _http
 .post(Uri.parse('$base$path'),
 headers: {
 'Content-Type': 'application/json',
@@ -1099,20 +972,47 @@ headers: {
 body: jsonEncode(
 {'admin_password': _password.text,...extra}))
 .timeout(const Duration(seconds: 15));
-final out = jsonDecode(resp.body);
-if (out is Map<String, dynamic>) return out;
-return {'ok': false, 'error': '服务器返回异常'};
-} on TimeoutException {
-return {'ok': false, 'error': '连接超时，请检查网络'};
-} catch (_) {
-return {'ok': false, 'error': '连接不上服务器，请检查网络'};
+if (resp.statusCode == 401 || resp.statusCode == 403) {
+return {'ok': false, 'error': '密码不对，请检查后台密码'};
 }
+dynamic out;
+try {
+out = jsonDecode(resp.body);
+} catch (_) {
+return {'ok': false, 'error': '服务器返回异常（HTTP ${resp.statusCode}），稍后再试'};
+}
+if (out is Map<String, dynamic>) {
+if (out['ok'] != true) {
+final err = '${out['error'] ?? ''}'.toLowerCase();
+if (err.contains('unauthorized') || err.contains('password') ||
+err.contains('密码')) {
+return {'ok': false, 'error': '密码不对，请检查后台密码'};
+}
+}
+return out;
+}
+return {'ok': false, 'error': '服务器返回异常，稍后再试'};
+} on TimeoutException {
+if (canRetry && attempt == 0) {
+await Future<void>.delayed(const Duration(milliseconds: 800));
+continue;
+}
+return {'ok': false, 'error': '连接超时，请检查网络后重试'};
+} catch (_) {
+if (canRetry && attempt == 0) {
+await Future<void>.delayed(const Duration(milliseconds: 800));
+continue;
+}
+return {'ok': false, 'error': '连接不上服务器，请检查网络后重试'};
+}
+}
+return {'ok': false, 'error': '连接不上服务器，请检查网络后重试'};
 }
 
 String _hint(Map<String, dynamic> out) =>
 (out['error']?? '操作失败').toString();
 
-void _say(String s) => setState(() => _msg = s);
+void _say(String s) { if (mounted) setState(() => _msg = s); }
 
 
 // ---------- 软件内更新：查 /app-version，下载 APK 拉起系统安装器覆盖安装 ----------
@@ -1130,7 +1030,7 @@ return 0;
 Future<void> _checkUpdate(bool manual) async {
 try {
 final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
-final resp = await http.get(Uri.parse('$base/app-version'))
+final resp = await _http.get(Uri.parse('$base/app-version'))
 .timeout(const Duration(seconds: 10));
 final out = jsonDecode(resp.body);
 if (out is! Map || out['ok'] != true) throw Exception('bad');
@@ -1169,7 +1069,9 @@ if (manual && mounted) _say('检查更新失败，请检查网络');
 Future<void> _downloadAndInstall(String url, String version) async {
 var progress = 0.0;
 var status = '正在下载新版 v$version…';
+var lastPct = -1;
 void Function(void Function())? setDlg;
+var dlgOpen = true;
 showDialog(
 context: context,
 barrierDismissible: false,
@@ -1188,48 +1090,84 @@ Text(status, style: const TextStyle(color: _ice)),
 ]),
 );
 }),
-);
+).then((_) => dlgOpen = false);
+void closeDlg() {
+if (dlgOpen && mounted) {
+dlgOpen = false;
+Navigator.of(context, rootNavigator: true).pop();
+}
+}
+final client = http.Client();
 try {
 final req = http.Request('GET', Uri.parse(url));
-final resp = await http.Client().send(req)
+final resp = await client.send(req)
 .timeout(const Duration(seconds: 30));
 if (resp.statusCode != 200) throw Exception('HTTP ${resp.statusCode}');
 final total = resp.contentLength ?? 0;
 final file = File('${Directory.systemTemp.path}/kami-admin-$version.apk');
 final sink = file.openWrite();
 var got = 0;
+try {
 await for (final chunk in resp.stream) {
 sink.add(chunk);
 got += chunk.length;
 if (total > 0) {
+final pct = (got * 100 / total).floor();
+// 节流：百分比变化才刷新弹窗，不再每块数据都重绘
+if (pct != lastPct) {
+lastPct = pct;
 progress = got / total;
-status = '正在下载 ${(got / 1048576).toStringAsFixed(1)} / '
-'${(total / 1048576).toStringAsFixed(1)} MB';
+status = '正在下载 $pct%（${(got / 1048576).toStringAsFixed(1)} / '
+'${(total / 1048576).toStringAsFixed(1)} MB）';
 setDlg?.call(() {});
 }
 }
+}
+} finally {
 await sink.close();
+}
 status = '下载完成，正在打开安装器…';
 setDlg?.call(() {});
 final r = await OpenFilex.open(file.path,
 type: 'application/vnd.android.package-archive');
-if (mounted) Navigator.of(context, rootNavigator: true).pop();
+closeDlg();
 if (r.type != ResultType.done && mounted) {
 _say('安装器打开失败：${r.message}，请到文件管理打开 ${file.path}');
 }
 } catch (e) {
-if (mounted) Navigator.of(context, rootNavigator: true).pop();
-if (mounted) _say('更新下载失败，请检查网络后重试');
+closeDlg();
+if (!mounted) return;
+final retry = await showDialog<bool>(
+context: context,
+builder: (ctx) => AlertDialog(
+backgroundColor: _midBlue,
+shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
+title: const Text('更新下载失败', style: TextStyle(color: _ice)),
+content: const Text('网络可能不稳定，检查网络后可以重试下载。',
+style: TextStyle(color: _ice)),
+actions: [
+TextButton(onPressed: () => Navigator.pop(ctx, false),
+child: const Text('关闭', style: TextStyle(color: _ice))),
+FilledButton(onPressed: () => Navigator.pop(ctx, true),
+child: const Text('重试下载')),
+],
+),
+);
+if (retry == true && mounted) await _downloadAndInstall(url, version);
+} finally {
+client.close();
 }
 }
 
 Future<void> _refresh() async {
+if (_busy) return;
 if (_password.text.isEmpty) {
 _say('先填后台密码。');
 return;
 }
 setState(() => _busy = true);
 final out = await _call('/admin/list');
+if (!mounted) return;
 setState(() => _busy = false);
 if (out['ok']!= true) {
 _say(_hint(out));
@@ -1258,6 +1196,7 @@ return row;
 }).toList();
 _msg = '状态已刷新 ${DateTime.now().toString().substring(11, 19)}，共 ${_rows.length} 张';
 });
+_persistPassword();
 }
 
 Future<bool> _gen() async {
@@ -1273,6 +1212,7 @@ return false;
 setState(() => _busy = true);
 final out = await _call(
 '/admin/create', {'tier': _tier, 'count': count, 'note': _note.text});
+if (!mounted) return false;
 setState(() => _busy = false);
 if (out['ok']!= true) {
 _say(_hint(out));
@@ -1290,7 +1230,8 @@ _rows = [
 _msg = '已生成 ${keys.length} 张卡，点「复制全部新卡」发给买家。';
 });
 await _saveHist();
-_refresh();
+_persistPassword();
+await _refresh();
 return true;
 }
 
@@ -1306,7 +1247,7 @@ return;
 if (confirm) {
 final ok = await showDialog<bool>(
 context: context,
-builder: (_) => AlertDialog(
+builder: (ctx) => AlertDialog(
 backgroundColor: _midBlue,
 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_cardRadius)),
 title: Text('$verb卡密', style: const TextStyle(color: _ice)),
@@ -1315,20 +1256,21 @@ content: Text(
 style: const TextStyle(color: _ice)),
 actions: [
 TextButton(
-onPressed: () => Navigator.pop(context, false),
+onPressed: () => Navigator.pop(ctx, false),
 child: const Text('取消')),
 TextButton(
-onPressed: () => Navigator.pop(context, true),
+onPressed: () => Navigator.pop(ctx, true),
 child: const Text('确定')),
 ],
 ),
 );
-if (ok!= true) return;
+if (ok!= true || !mounted) return;
 }
 setState(() => _busy = true);
 var okN = 0, fail = 0;
 var lastErr = '';
 for (var i = 0; i < sel.length; i++) {
+if (!mounted) return;
 _say('$verb中… ${i + 1}/${sel.length}');
 final out = await _call(path, {'id': sel[i].id, if (!sel[i].key.startsWith('****')) 'key': sel[i].key,...extra});
 if (out['ok'] == true) {
@@ -1339,12 +1281,13 @@ fail++;
 lastErr = _hint(out);
 }
 }
+if (!mounted) return;
 setState(() => _busy = false);
 _say(fail == 0
 ? '$verb完成：共 $okN 张'
 : '$verb完成：成功 $okN 张，失败 $fail 张（$lastErr）');
 await _saveHist();
-_refresh();
+await _refresh();
 }
 
 Future<void> _extend() async {
@@ -1382,7 +1325,7 @@ child: const Text('确定续期')),
 ),
 ),
 );
-if (ok == true) {
+if (ok == true && mounted) {
 _actMany('/admin/extend', {'tier': tier}, '续期');
 }
 }
@@ -1416,12 +1359,13 @@ TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确定�
 ),
 ),
 );
-if (ok == true) {
+if (ok == true && mounted) {
 _actMany('/admin/reduce', {'tier': tier, if (hasPerm) 'confirm_permanent': true}, '减时间');
 }
 }
 
 void _warn(String title, String body) {
+if (!mounted) return;
 showDialog(
 context: context,
 builder: (_) => AlertDialog(
@@ -1480,12 +1424,65 @@ final d = DateTime.fromMillisecondsSinceEpoch(exp * 1000);
 return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 }
 
+// 状态分类：banned 已封 / disabled 已禁用 / inactive 未激活 / active 已激活（含已绑定/已到期）
+String _cat(CardRow r) {
+final st = r.st;
+if (st['banned'] == 1 || st['banned'] == true) return 'banned';
+if (st['disabled'] == 1 || st['disabled'] == true) return 'disabled';
+if (st.isEmpty) return 'inactive';
+if ((_num(st['activated']) ?? 0) == 0) return 'inactive';
+return 'active';
+}
+
+// 当前筛选+搜索后显示的行（全选只作用于这些行）
+List<CardRow> get _visibleRows {
+final q = _search.text.trim().toLowerCase();
+return _rows.where((r) {
+if (_filter != 'all' && _cat(r) != _filter) return false;
+if (q.isEmpty) return true;
+return r.key.toLowerCase().contains(q) ||
+r.note.toLowerCase().contains(q) ||
+(tierShort[r.tier] ?? r.tier).toLowerCase().contains(q);
+}).toList();
+}
+
+Future<void> _copyFull(CardRow r) async {
+final text = '卡密：${r.key}\n档位：${tierShort[r.tier] ?? r.tier}\n'
+'状态：${_status(r)} · ${_remaining(r)}\n到期：${_expires(r)}'
+'${r.note.isNotEmpty ? '\n备注：${r.note}' : ''}';
+await Clipboard.setData(ClipboardData(text: text));
+_say('已复制这张卡的完整信息。');
+}
+
+Widget _filterChip(String value, String label) {
+final on = _filter == value;
+return Padding(
+padding: const EdgeInsets.only(right: _gap),
+child: ChoiceChip(
+label: Text(label),
+selected: on,
+showCheckmark: false,
+selectedColor: _primary,
+backgroundColor: const Color(0x33FFF6E0),
+side: BorderSide(color: _goldBright.withValues(alpha: on ? 1 : 0.6)),
+labelStyle: TextStyle(
+color: on ? _ice : _creamOnRed,
+fontSize: 14,
+fontWeight: on ? FontWeight.bold : FontWeight.normal),
+onSelected: (_) => setState(() => _filter = value),
+),
+);
+}
+
 @override
 Widget build(BuildContext context) {
 final selCount = _rows.where((r) => r.selected).length;
+final visible = _visibleRows;
+final nInactive = _rows.where((r) => _cat(r) == 'inactive').length;
+final nActive = _rows.where((r) => _cat(r) == 'active').length;
 return Scaffold(
 body: Stack(children: [
-const Positioned.fill(child: TechBg()),
+const Positioned.fill(child: RepaintBoundary(child: TechBg())),
 SafeArea(
 child: Column(children: [
 // 标题栏：高64（xl档），深红渐变+金线，图标按钮 md40 圆玻璃、间距8
@@ -1527,8 +1524,24 @@ onPressed: _busy ? null : _refresh,
 ]),
 ),
 Expanded(
-child: ListView(
-padding: const EdgeInsets.all(16),
+child: RefreshIndicator(
+color: const Color(0xFFA31621),
+backgroundColor: _midBlue,
+onRefresh: () async {
+if (_password.text.isEmpty) {
+_say('先填后台密码。');
+return;
+}
+await _refresh();
+},
+child: CustomScrollView(
+physics: const AlwaysScrollableScrollPhysics(),
+slivers: [
+SliverToBoxAdapter(
+child: Padding(
+padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.stretch,
 children: [
 _glassInput(TextField(
 controller: _server,
@@ -1540,9 +1553,13 @@ const SizedBox(height: _gap),
 _glassInput(TextField(
 controller: _password,
 obscureText: !_showPw,
+textInputAction: TextInputAction.done,
+onSubmitted: (_) => _refresh(),
 style: const TextStyle(color: _ice, fontSize: 15),
 cursorColor: _cyan,
-decoration: _inputDec('后台密码（只存内存，不落盘）').copyWith(
+decoration: _inputDec(_remember
+? '后台密码（已加密记住在本机）'
+: '后台密码（只存内存，不落盘）').copyWith(
 suffixIcon: IconButton(
 icon: Icon(
 _showPw ? Icons.visibility_off : Icons.visibility,
@@ -1551,9 +1568,21 @@ onPressed: () => setState(() => _showPw = !_showPw),
 ),
 ),
 )),
-const SizedBox(height: _gap),
+Row(children: [
+const Text('记住密码（加密保存在本机）',
+style: TextStyle(color: _creamOnRed, fontSize: 14)),
+const Spacer(),
+Switch(
+value: _remember,
+activeThumbColor: _primary,
+activeTrackColor: _goldBright.withValues(alpha: 0.55),
+inactiveThumbColor: _creamOnRed,
+inactiveTrackColor: const Color(0x33FFF6E0),
+onChanged: _setRemember,
+),
+]),
 _glassInput(DropdownButtonFormField<String>(
-value: _tier,
+initialValue: _tier,
 isExpanded: true,
 dropdownColor: _midBlue,
 iconEnabledColor: _cyan,
@@ -1588,6 +1617,34 @@ decoration: _inputDec('备注（可选）'),
 )),
 ),
 ]),
+const SizedBox(height: _gap),
+// 生成数量快捷档
+Row(children: [
+const Text('快捷数量',
+style: TextStyle(color: _creamOnRed, fontSize: 14)),
+const SizedBox(width: _gap),
+for (final n in [1, 5, 10, 20])
+Padding(
+padding: const EdgeInsets.only(right: _gap),
+child: ChoiceChip(
+label: Text('$n'),
+selected: _count.text.trim() == '$n',
+showCheckmark: false,
+selectedColor: _primary,
+backgroundColor: const Color(0x33FFF6E0),
+side: BorderSide(
+color: _goldBright.withValues(alpha: 0.6)),
+labelStyle: TextStyle(
+color: _count.text.trim() == '$n' ? _ice : _creamOnRed,
+fontSize: 14,
+fontWeight: _count.text.trim() == '$n'
+? FontWeight.bold
+: FontWeight.normal),
+onSelected: (_) =>
+setState(() => _count.text = '$n'),
+),
+),
+]),
 const SizedBox(height: 16),
 // 主动作：一屏一个 ActionButton 水滴，tinted tint0.6、胶囊高48；
 // 成功停留2秒后水滴重新分离，可连续生成下一批
@@ -1620,20 +1677,75 @@ child: Text(_msg,
 style: const TextStyle(color: _goldBright, fontSize: 14)),
 ),
 const SizedBox(height: 16),
-// 批量操作栏：全选行高40
+// 顶部统计：总数 / 未激活 / 已激活
+Container(
+padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+decoration: BoxDecoration(
+color: const Color(0x24FFF6E0),
+borderRadius: BorderRadius.circular(16),
+border: Border.all(color: _goldBright.withValues(alpha: 0.5)),
+),
+child: Row(
+mainAxisAlignment: MainAxisAlignment.spaceAround,
+children: [
+Text('总数 ${_rows.length}',
+style: const TextStyle(
+color: _creamOnRed, fontSize: 15, fontWeight: FontWeight.bold)),
+Text('未激活 $nInactive',
+style: const TextStyle(color: _creamOnRed, fontSize: 15)),
+Text('已激活 $nActive',
+style: const TextStyle(color: _creamOnRed, fontSize: 15)),
+],
+),
+),
+const SizedBox(height: _gap),
+_glassInput(TextField(
+controller: _search,
+textInputAction: TextInputAction.search,
+onChanged: (_) => setState(() {}),
+style: const TextStyle(color: _ice, fontSize: 15),
+cursorColor: _cyan,
+decoration: _inputDec('搜索卡密或备注').copyWith(
+prefixIcon: const Icon(Icons.search, color: _lightCyan),
+suffixIcon: _search.text.isEmpty
+? null
+: IconButton(
+icon: const Icon(Icons.clear, color: _lightCyan),
+onPressed: () => setState(() => _search.clear()),
+),
+),
+)),
+const SizedBox(height: _gap),
+// 状态筛选
+SingleChildScrollView(
+scrollDirection: Axis.horizontal,
+child: Row(children: [
+_filterChip('all', '全部'),
+_filterChip('inactive', '未激活'),
+_filterChip('active', '已激活'),
+_filterChip('disabled', '已禁用'),
+_filterChip('banned', '已封'),
+]),
+),
+// 批量操作栏：全选只选当前筛选结果
 SizedBox(
 height: GlassSize.md.height,
 child: Row(children: [
 Checkbox(
-value: _rows.isNotEmpty && _rows.every((r) => r.selected),
+value: visible.isNotEmpty && visible.every((r) => r.selected),
 onChanged: (v) => setState(() {
-for (final r in _rows) {
+for (final r in visible) {
 r.selected = v ?? false;
 }
 }),
 ),
-Text('全选 已选 $selCount 张 / 共 ${_rows.length} 张',
-style: const TextStyle(color: _creamOnRed, fontSize: 15)),
+Flexible(
+child: Text(
+'全选（当前筛选） 已选 $selCount 张 / 显示 ${visible.length} / 共 ${_rows.length} 张',
+style: const TextStyle(color: _creamOnRed, fontSize: 14),
+overflow: TextOverflow.ellipsis,
+),
+),
 ]),
 ),
 const SizedBox(height: _gap),
@@ -1668,11 +1780,40 @@ padding: EdgeInsets.only(top: _gap),
 child: LinearProgressIndicator(color: _cyan, minHeight: 4),
 ),
 const SizedBox(height: 16),
-// 卡片列表：圆角24、间距8
-..._rows.map((r) => Padding(
+],
+),
+),
+),
+// 卡片列表：懒构建 + 行去 BackdropFilter（奶油实底+金描边），长按复制完整信息
+if (visible.isEmpty)
+SliverToBoxAdapter(
+child: Padding(
+padding: const EdgeInsets.all(24),
+child: Text(
+_rows.isEmpty
+? '还没有卡密，填密码后点「生成卡密」或右上刷新。'
+: '没有符合筛选/搜索的卡，换个关键词或点「全部」。',
+textAlign: TextAlign.center,
+style: const TextStyle(color: _creamOnRed)),
+),
+)
+else
+SliverPadding(
+padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+sliver: SliverList.builder(
+itemCount: visible.length,
+itemBuilder: (context, i) {
+final r = visible[i];
+return Padding(
 padding: const EdgeInsets.only(bottom: _gap),
-child: LiquidGlass(
-radius: _cardRadius,
+child: RepaintBoundary(
+child: Container(
+decoration: BoxDecoration(
+color: const Color(0xFFFFF6E0),
+borderRadius: BorderRadius.circular(_cardRadius),
+border: Border.all(
+color: _goldBright.withValues(alpha: 0.75)),
+),
 child: ListTile(
 contentPadding:
 const EdgeInsets.symmetric(horizontal: _gap, vertical: 4),
@@ -1698,17 +1839,16 @@ icon: const Icon(Icons.copy, color: _ice),
 onPressed: () => _copy([r.key], ''),
 ),
 onTap: () => setState(() => r.selected = !r.selected),
+onLongPress: () => _copyFull(r),
 ),
 ),
-)),
-if (_rows.isEmpty)
-const Padding(
-padding: EdgeInsets.all(24),
-child: Text('还没有卡密，填密码后点「生成卡密」或右上刷新。',
-textAlign: TextAlign.center,
-style: TextStyle(color: _creamOnRed)),
+),
+);
+},
+),
 ),
 ],
+),
 ),
 ),
 ]),
@@ -1746,7 +1886,14 @@ class _SimpleFallbackState extends State<SimpleFallback> {
   final _password = TextEditingController();
   String _msg = '';
   bool _busy = false;
+  @override
+  void dispose() {
+    _server.dispose();
+    _password.dispose();
+    super.dispose();
+  }
   Future<void> _gen() async {
+    if (!mounted) return;
     setState(() { _busy = true; _msg = '生成中…'; });
     try {
       final base = _server.text.trim().replaceAll(RegExp(r'/+$'), '');
@@ -1758,12 +1905,12 @@ class _SimpleFallbackState extends State<SimpleFallback> {
       if (out is Map && out['ok'] == true && out['keys'] is List) {
         final keys = (out['keys'] as List).map((e) => '$e').join('\n');
         await Clipboard.setData(ClipboardData(text: keys));
-        setState(() => _msg = '已生成并复制：$keys');
+        if (mounted) setState(() => _msg = '已生成并复制：$keys');
       } else {
-        setState(() => _msg = '失败：${out is Map ? out['error'] : resp.body}');
+        if (mounted) setState(() => _msg = '失败：${out is Map ? out['error'] : resp.body}');
       }
     } catch (e) {
-      setState(() => _msg = '连接失败：$e');
+      if (mounted) setState(() => _msg = '连接失败：$e');
     }
     if (mounted) setState(() => _busy = false);
   }

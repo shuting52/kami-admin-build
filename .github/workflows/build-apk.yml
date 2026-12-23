@@ -41,7 +41,7 @@ jobs:
           if kts.exists():
               t = kts.read_text()
               t = t.replace('signingConfig = signingConfigs.getByName("debug")',
-                            'signingConfig = signingConfigs.getByName("release")')
+                            'signingConfig = signingConfigs.getByName("release")\n            isMinifyEnabled = true\n            isShrinkResources = true')
               if 'create("release")' not in t:
                   t = t.replace("    buildTypes {", '''    signingConfigs {
               create("release") {
@@ -58,7 +58,7 @@ jobs:
           elif groovy.exists():
               t = groovy.read_text()
               t = t.replace("signingConfig = signingConfigs.debug",
-                            "signingConfig = signingConfigs.release")
+                            "signingConfig = signingConfigs.release\n            minifyEnabled true\n            shrinkResources true")
               if "kami.keystore" not in t:
                   t = t.replace("    buildTypes {", '''    signingConfigs {
               release {
@@ -76,7 +76,9 @@ jobs:
               raise SystemExit("no app build.gradle found")
           PYEOF
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter build apk --release --target-platform android-arm64
       - uses: actions/upload-artifact@v4
         with:
           name: kami-admin-apk
