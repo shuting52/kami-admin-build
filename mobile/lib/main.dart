@@ -9,9 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 
-// 卡密后台手机版 v1.4.3：功能对齐桌面后台
-// 统一主题（与混剪/桌面同一套）：渐变浅蓝 #EFF8FF→#D3EBFF→#AEDBF8
-// 正交网格+光晕+粒子（去斜纹）；深蓝字 #12314E/主蓝 #2563EB/青蓝 #0284C7；
+// 卡密后台手机版 v1.4.4：功能对齐桌面后台
+// 新年红金主题（与桌面同一套）：深红渐变 #4A0D16→#701423→#931E2E
+// 金色光晕+金粉粒子+淡淡祥云纹（去斜纹）；金 #C9A227/亮金 #E8C766/
+// 奶油玻璃 #FFF6E0/深棕字 #3D1608/次字 #8C4A1F/红底奶油字 #FFEFC4；
 // 字体系统默认中文（不打包字体）；按钮胶囊高48、卡片圆角24、
 // 输入框圆角20高48、间距8。液态玻璃组件规格依据
 // liquidglass.onemorethink.dev/docs/action-button：material clear/tinted、
@@ -20,16 +21,18 @@ import 'package:open_filex/open_filex.dart';
 // POST JSON，body 带 admin_password，请求头带 X-Admin-Password。
 
 // ---------- 设计令牌（与混剪/桌面统一） ----------
-const _deepBlue = Color(0xFFEFF8FF); // 渐变浅蓝·顶
-const _midBlue = Color(0xFFD3EBFF); // 渐变浅蓝·中（弹窗/下拉底）
-const _bgBlue = Color(0xFFAEDBF8); // 渐变浅蓝·底
-const _ice = Color(0xFF12314E); // 深蓝字（浅底可读）
-const _lightCyan = Color(0xFF0369A1); // 次字/标签
-const _primary = Color(0xFF2563EB); // 主蓝
-const _primaryTint60 = Color(0x992563EB); // 主蓝 tint 0.6
-const _cyan = Color(0xFF0284C7); // 青蓝强调
-const _cardBg = Color(0x99FFFFFF);
-const _appVersion = '1.4.3'; // 本机版本，查 /app-version 比对
+const _deepBlue = Color(0xFF4A0D16); // 深红渐变·顶
+const _midBlue = Color(0xFFFFF8E7); // 奶油（弹窗/下拉底）
+const _bgBlue = Color(0xFF931E2E); // 深红渐变·底
+const _ice = Color(0xFF3D1608); // 深棕字（奶油底可读）
+const _lightCyan = Color(0xFF8C4A1F); // 次字/标签（奶油底）
+const _primary = Color(0xFFC9A227); // 金（主按钮/选中）
+const _primaryTint60 = Color(0x99C9A227); // 金 tint 0.6
+const _cyan = Color(0xFFC9A227); // 金色强调/描边
+const _cardBg = Color(0xE6FFF6E0); // 奶油玻璃卡底
+const _creamOnRed = Color(0xFFFFEFC4); // 红底奶油字
+const _goldBright = Color(0xFFE8C766); // 亮金
+const _appVersion = '1.4.4'; // 本机版本，查 /app-version 比对
 const _gap = 8.0; // 统一间距
 const _cardRadius = 24.0; // 卡片圆角
 const _inputRadius = 20.0; // 输入框圆角
@@ -73,7 +76,7 @@ ThemeData _appTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: _primaryTint60, // tinted tint0.6
-        foregroundColor: Colors.white,
+        foregroundColor: _ice, // 金底深棕字
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         shape: capsule,
@@ -128,7 +131,7 @@ ThemeData _appTheme() {
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith(
           (st) => st.contains(WidgetState.selected) ? _primary : Colors.transparent),
-      checkColor: const WidgetStatePropertyAll(Colors.white),
+      checkColor: const WidgetStatePropertyAll(_ice), // 金底深棕勾
       side: const BorderSide(color: _cyan),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
@@ -251,13 +254,13 @@ const Align(
 alignment: Alignment(0, 0.62),
 child: Text('卡密后台',
 style: TextStyle(
-color: _ice, fontSize: 26, fontWeight: FontWeight.bold,
+color: _creamOnRed, fontSize: 26, fontWeight: FontWeight.bold,
 letterSpacing: 4)),
 ),
 const Align(
 alignment: Alignment(0, 0.78),
 child: Text('点任意处跳过',
-style: TextStyle(color: Color(0x9912314E), fontSize: 13)),
+style: TextStyle(color: Color(0xCCFFEFC4), fontSize: 13)),
 ),
 ]),
 ),
@@ -287,7 +290,7 @@ final ripple = Paint()
 ..strokeWidth = 2.5;
 for (var i = 0; i < 4; i++) {
 final p = (t * 2 + i / 4) % 1.0;
-ripple.color = _cyan.withValues(alpha: (1 - p) * 0.55);
+ripple.color = _goldBright.withValues(alpha: (1 - p) * 0.55);
 canvas.drawOval(
 Rect.fromCenter(
 center: Offset(cx, cy + 62),
@@ -302,7 +305,7 @@ for (var i = 0; i < 22; i++) {
 final p = (t * 1.6 + i / 22) % 1.0;
 final bx = cx + 58 + math.sin(i * 2.7 + t * 9) * 16 + p * 26;
 final by = cy - 6 - p * 210;
-bubble.color = _ice.withValues(alpha: (1 - p) * 0.8);
+bubble.color = _creamOnRed.withValues(alpha: (1 - p) * 0.8);
 canvas.drawCircle(Offset(bx, by), 3 + (i % 4) * 2.2, bubble);
 }
 
@@ -398,16 +401,16 @@ bool shouldRepaint(FatFishPainter old) => old.t!= t;
 }
 
 
-// ---------- 液态折射玻璃统一 v2（卡密科技款，boli 参数） ----------
+// ---------- 液态折射玻璃统一 v2（卡密新年红金款，boli 参数） ----------
 // 参数：圆角24 / 折射高33.6 / 折射强67.2 / 色散 / 高光0.8 / 模糊0 /
-// vibrancy1.5 / 零底色（不铺任何底色，靠背景深蓝科技渐变+网格节点透出来）。
+// vibrancy1.5 / clear 奶油玻璃底（红底上保证深棕字可读），tinted 金染色。
 // 真 fragment shader 说明：Flutter 的 FragmentProgram 只能从 asset 加载
 // .frag 文件、还须在 pubspec 注册 shaders，且 backdrop 位移采样依赖
 // ImageFilter.shader 的 Flutter 版本；本机无 Flutter 可编译验证，单改
 // main.dart 做不了真位移。故按备选走 CustomPainter 边缘位移近似：
 // 以圆角矩形 SDF 同心内缩描边模拟折射带，强度剖面用 circleMap
 // profile=sqrt(1-(d/33.6)^2)（边缘最强、向内33.6px衰减到0），
-// 描边颜色取冰白→浅青→青→主蓝的背景色阶模拟被弯折的背景，主蓝/青双边错位
+// 描边颜色取奶油→亮金→金→深红的背景色阶模拟被弯折的背景，金/红双边错位
 // 模拟色散，左上边缘镜面高光峰值0.8。vibrancy 是真做：BackdropFilter
 // 套饱和度1.5色彩矩阵；模糊0=不做模糊、清透不磨砂。
 // 默认圆角 = 卡片圆角24（_cardRadius），按钮胶囊=高/2，输入框20
@@ -446,12 +449,13 @@ class LiquidGlass extends StatelessWidget {
           inner: ui.ImageFilter.blur(sigmaX: 0, sigmaY: 0),
         ),
         child: Stack(children: [
-          // tinted：tintColor 以 0.6 不透明度染色；clear：零染色透背景
-          if (material == GlassMaterial.tinted)
-            Positioned.fill(
-              child: ColoredBox(
-                  color: tintColor.withValues(alpha: _lgTint)),
-            ),
+          // tinted：金以 0.6 不透明度染色；clear：奶油玻璃底（红底上保可读）
+          Positioned.fill(
+            child: ColoredBox(
+                color: material == GlassMaterial.tinted
+                    ? tintColor.withValues(alpha: _lgTint)
+                    : _cardBg),
+          ),
           child,
           Positioned.fill(
             child: IgnorePointer(
@@ -498,8 +502,8 @@ class _LiquidGlassPainter extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              _ice.withValues(alpha: peak * profile),
-              _cyan.withValues(alpha: peak * 0.85 * profile),
+              _creamOnRed.withValues(alpha: peak * profile),
+              _goldBright.withValues(alpha: peak * 0.85 * profile),
               _primary.withValues(alpha: peak * 0.7 * profile),
               _bgBlue.withValues(alpha: peak * 0.55 * profile),
             ],
@@ -522,7 +526,7 @@ class _LiquidGlassPainter extends CustomPainter {
         ).createShader(rect),
     );
     canvas.restore();
-    // 色散：紫边向左上错位、青边向右下错位（内缩1px保证在裁剪内可见）
+    // 色散：金边向左上错位、红边向右下错位（内缩1px保证在裁剪内可见）
     final inner = RRect.fromRectAndRadius(
         rect.deflate(1.1), Radius.circular(math.max(0.0, radius - 1.1)));
     canvas.save();
@@ -533,7 +537,7 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0xB32563EB), // 色散·主蓝边
+        ..color = const Color(0xB3C9A227), // 色散·金边
     );
     canvas.restore();
     canvas.save();
@@ -545,7 +549,7 @@ class _LiquidGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
-        ..color = const Color(0x990284C7), // 色散·青边
+        ..color = const Color(0x99A31621), // 色散·红边
     );
     canvas.restore();
     // 边缘镜面高光：左上峰值0.8→右下衰减到近0（45°光向）
@@ -560,7 +564,7 @@ class _LiquidGlassPainter extends CustomPainter {
           end: Alignment.bottomRight,
           colors: [
             Colors.white.withValues(alpha: _lgHighlight),
-            _ice.withValues(alpha: 0.38),
+            _goldBright.withValues(alpha: 0.38),
             Colors.white.withValues(alpha: 0.06),
           ],
           stops: const [0, 0.45, 1],
@@ -631,7 +635,7 @@ class GlassButton extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, color: material == GlassMaterial.tinted ? Colors.white : _ice, size: h * 0.42),
+                      Icon(icon, color: _ice, size: h * 0.42),
                       const SizedBox(width: _gap),
                     ],
                     Flexible(
@@ -640,7 +644,7 @@ class GlassButton extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: material == GlassMaterial.tinted ? Colors.white : _ice,
+                          color: _ice,
                           fontSize: fs,
                           fontWeight: FontWeight.w600,
                         ),
@@ -832,7 +836,7 @@ class _GlassActionButtonState extends State<GlassActionButton>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: widget.material == GlassMaterial.tinted ? Colors.white : _ice,
+                                      color: _ice,
                                       fontSize: 17,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -845,13 +849,13 @@ class _GlassActionButtonState extends State<GlassActionButton>
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: Colors.white),
+                                      strokeWidth: 2, color: _ice),
                                 ),
                               ],
                               if (_state == _ActionState.success) ...[
                                 const SizedBox(width: _gap),
                                 const Icon(Icons.check,
-                                    color: Colors.white, size: 20),
+                                    color: _ice, size: 20),
                               ],
                             ],
                           ),
@@ -898,7 +902,7 @@ class _GlassActionButtonState extends State<GlassActionButton>
   }
 }
 
-/// 水滴融合黏桥：高度随融合进度 sin 曲线胀缩，颜色主蓝 tint0.6。
+/// 水滴融合黏桥：高度随融合进度 sin 曲线胀缩，颜色金 tint0.6。
 class _BridgePainter extends CustomPainter {
   const _BridgePainter({required this.t, required this.height});
   final double t;
@@ -922,7 +926,7 @@ class _BridgePainter extends CustomPainter {
       old.t != t || old.height != height;
 }
 
-// ---------- 渐变浅蓝背景 ----------
+// ---------- 新年红金背景 ----------
 class TechBg extends StatelessWidget {
 const TechBg({super.key});
 @override
@@ -940,22 +944,22 @@ try { _paint(canvas, size); } catch (_) {
 }
 void _paint(Canvas canvas, Size size) {
 final rect = Offset.zero & size;
-// 渐变浅蓝
+// 深红渐变（中段 #701423）
 canvas.drawRect(
 rect,
 Paint()
 ..shader = const LinearGradient(
 begin: Alignment.topCenter,
 end: Alignment.bottomCenter,
-colors: [_deepBlue, _midBlue, _bgBlue],
+colors: [_deepBlue, Color(0xFF701423), _bgBlue],
 stops: [0, 0.52, 1],
 ).createShader(rect));
-// 青/主蓝光晕（给折射边缘带提供可弯折的色阶）
+// 灯笼金光晕（给折射边缘带提供可弯折的色阶）
 for (final blob in <(Offset, double, Color)>[
-(Offset(size.width * 0.88, size.height * 0.12), size.width * 0.55, _cyan),
+(Offset(size.width * 0.88, size.height * 0.12), size.width * 0.55, _goldBright),
 (Offset(size.width * 0.04, size.height * 0.44), size.width * 0.48, _primary),
 (Offset(size.width * 0.80, size.height * 0.82), size.width * 0.52, _primary),
-(Offset(size.width * 0.16, size.height * 0.92), size.width * 0.42, _lightCyan),
+(Offset(size.width * 0.16, size.height * 0.92), size.width * 0.42, _goldBright),
 ]) {
 canvas.drawCircle(
 blob.$1,
@@ -966,9 +970,9 @@ blob.$3.withValues(alpha: 0.18),
 Colors.transparent,
 ]).createShader(Rect.fromCircle(center: blob.$1, radius: blob.$2)));
 }
-// 正交网格线（淡青，不抢字；无斜纹）
+// 正交网格线（淡金，不抢字；无斜纹）
 final grid = Paint()
-..color = _cyan.withValues(alpha: 0.06)
+..color = _goldBright.withValues(alpha: 0.05)
 ..strokeWidth = 1;
 for (var x = 0.0; x <= size.width; x += 32) {
 canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
@@ -976,7 +980,27 @@ canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
 for (var y = 0.0; y <= size.height; y += 32) {
 canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
 }
-// 无斜线纹样：只留渐变+正交网格+光晕+粒子点
+// 淡淡祥云纹：角落同心弧线，金色低透明，无年份字
+final cloud = Paint()
+..style = PaintingStyle.stroke
+..strokeWidth = 2;
+for (final c in <(Offset, double)>[
+(Offset(size.width * 0.08, size.height * 0.10), 1.0),
+(Offset(size.width * 0.92, size.height * 0.88), 1.15),
+(Offset(size.width * 0.90, size.height * 0.16), 0.7),
+]) {
+for (var k = 0; k < 3; k++) {
+final r0 = (26 + k * 18) * c.$2;
+cloud.color = _goldBright.withValues(alpha: 0.13 - k * 0.03);
+canvas.drawArc(
+Rect.fromCenter(center: c.$1, width: r0 * 2, height: r0 * 1.24),
+0.26, 2.62, false, cloud);
+canvas.drawArc(
+Rect.fromCenter(center: c.$1, width: r0 * 1.1, height: r0 * 0.8),
+3.49, 2.44, false, cloud);
+}
+}
+// 无斜线纹样：只留渐变+正交网格+光晕+祥云+粒子点
 // 粒子点（固定种子，画面稳定不跳）
 final rnd = math.Random(42);
 final nodes = <Offset>[
@@ -984,7 +1008,7 @@ for (var i = 0; i < 46; i++)
 Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height),
 ];
 for (var i = 0; i < nodes.length; i++) {
-final c = i % 5 == 0 ? _primary : (i % 3 == 0 ? _ice : _cyan);
+final c = i % 5 == 0 ? _primary : (i % 3 == 0 ? _creamOnRed : _goldBright);
 canvas.drawCircle(nodes[i], 5.5,
 Paint()..color = c.withValues(alpha: 0.16));
 canvas.drawCircle(nodes[i], 1.6 + (i % 3) * 0.7,
@@ -1464,15 +1488,15 @@ body: Stack(children: [
 const Positioned.fill(child: TechBg()),
 SafeArea(
 child: Column(children: [
-// 标题栏：高64（xl档），浅蓝渐变+蓝线，图标按钮 md40 圆玻璃、间距8
+// 标题栏：高64（xl档），深红渐变+金线，图标按钮 md40 圆玻璃、间距8
 Container(
 height: GlassSize.xl.height,
 padding: const EdgeInsets.symmetric(horizontal: 16),
 decoration: BoxDecoration(
 gradient: const LinearGradient(
-colors: [_deepBlue, _midBlue, _deepBlue]),
+colors: [_deepBlue, Color(0xFF701423), _deepBlue]),
 border: Border(
-bottom: BorderSide(color: _cyan.withValues(alpha: 0.6))),
+bottom: BorderSide(color: _cyan.withValues(alpha: 0.85))),
 ),
 child: Row(children: [
 ClipRRect(
@@ -1480,12 +1504,12 @@ borderRadius: BorderRadius.circular(8),
 child: Image.asset('assets/app_icon.png',
 width: 32, height: 32,
 errorBuilder: (_, __, ___) =>
-const Icon(Icons.key, color: _cyan, size: 32)),
+const Icon(Icons.key, color: _goldBright, size: 32)),
 ),
 const SizedBox(width: _gap),
 const Text('卡密后台 v$_appVersion',
 style: TextStyle(
-color: _ice,
+color: _creamOnRed,
 fontSize: 18,
 fontWeight: FontWeight.bold)),
 const Spacer(),
@@ -1593,7 +1617,7 @@ if (_msg.isNotEmpty)
 Padding(
 padding: const EdgeInsets.only(top: _gap),
 child: Text(_msg,
-style: const TextStyle(color: _lightCyan, fontSize: 14)),
+style: const TextStyle(color: _goldBright, fontSize: 14)),
 ),
 const SizedBox(height: 16),
 // 批量操作栏：全选行高40
@@ -1609,7 +1633,7 @@ r.selected = v ?? false;
 }),
 ),
 Text('全选 已选 $selCount 张 / 共 ${_rows.length} 张',
-style: const TextStyle(color: _ice, fontSize: 15)),
+style: const TextStyle(color: _creamOnRed, fontSize: 15)),
 ]),
 ),
 const SizedBox(height: _gap),
@@ -1682,7 +1706,7 @@ const Padding(
 padding: EdgeInsets.all(24),
 child: Text('还没有卡密，填密码后点「生成卡密」或右上刷新。',
 textAlign: TextAlign.center,
-style: TextStyle(color: _ice)),
+style: TextStyle(color: _creamOnRed)),
 ),
 ],
 ),
@@ -1752,9 +1776,9 @@ class _SimpleFallbackState extends State<SimpleFallback> {
         backgroundColor: _deepBlue,
         body: SafeArea(child: Padding(padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('卡密后台（简单版）', style: TextStyle(color: _ice, fontSize: 22, fontWeight: FontWeight.bold)),
+            const Text('卡密后台（简单版）', style: TextStyle(color: _creamOnRed, fontSize: 22, fontWeight: FontWeight.bold)),
             if (widget.error.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: _gap),
-              child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _cyan, fontSize: 12))),
+              child: Text('主界面异常，已切换简单版：${widget.error}', style: const TextStyle(color: _goldBright, fontSize: 12))),
             _glassInput(TextField(controller: _server, style: const TextStyle(color: _ice, fontSize: 15),
               cursorColor: _cyan, decoration: _inputDec('服务器地址'))),
             const SizedBox(height: _gap),
@@ -1764,7 +1788,7 @@ class _SimpleFallbackState extends State<SimpleFallback> {
             GlassButton(label: '生成 1 张月卡并复制', material: GlassMaterial.tinted,
               size: GlassSize.lg, expand: true, onPressed: _busy ? null : _gen),
             const SizedBox(height: _gap),
-            SelectableText(_msg, style: const TextStyle(color: _ice)),
+            SelectableText(_msg, style: const TextStyle(color: _creamOnRed)),
           ]))),
       ),
     );

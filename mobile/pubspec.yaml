@@ -1,7 +1,7 @@
 name: kami_admin_mobile
-description: 卡密后台手机版（科技深蓝统一主题 + 液态玻璃组件 + 小肥鱼启动特效）
+description: 卡密后台手机版（新年红金主题 + 液态玻璃组件 + 小肥鱼启动特效）
 publish_to: 'none'
-version: 1.4.3+8
+version: 1.4.4+9
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
